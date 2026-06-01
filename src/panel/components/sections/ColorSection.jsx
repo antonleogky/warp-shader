@@ -11,18 +11,24 @@ import { SETTING_HINTS } from "@/panel/lib/settingHints";
 import { PANEL_SETTING_ROW } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
 
-/* ── Beam-color morph — exact config from tools/color-morph-tuner.html.
-   mode="popLayout": a leaving pill is frozen at full size and shrinks in place
-   (scale + blur + fade) while the remaining pills grow into the freed space at
-   the SAME time via the `layout` spring. Uniform scale keeps the leaving pill's
-   shape. Durations scale with the active-color count (morphScale). */
+/* ── Beam-color morph ──────────────────────────────────────────────────────
+   Every pill is a plain IN-FLOW flex item (flexGrow + marginLeft), so it can
+   never leave its slot → pills never overlap, on add OR remove. The slot's
+   width animates from t=0, so neighbours grow/shrink at the SAME time as the
+   pill enters/leaves (no waiting). The tuned visual (scale + blur + fade) rides
+   on top; the opacity fade is fast so the pill is invisible before its slot is
+   narrower than it is tall (the "vertical capsule" phase is never seen).
+   Durations scale with the active-color count (morphScale). */
 const LAYOUT_SPRING_DUR = 0.514;
 const LAYOUT_SPRING_BOUNCE = 0.216;
-const VIS_DUR = 0.32;       // enter opacity/scale/filter
-const VIS_EXIT_DUR = 0.20;  // exit opacity/scale/filter
+const COLLAPSE_DUR = 0.34;   // exit space collapse (tween → settles cleanly at 0)
+const VIS_DUR = 0.32;        // enter scale/blur/opacity
+const VIS_EXIT_DUR = 0.20;   // exit scale/blur (tuned look)
+const FADE_EXIT_DUR = 0.12;  // exit opacity — fast, so it vanishes while wide
 const DUR_MIN = 0.7;
 const EASE_OUT = [0.2, 0, 0, 1];
 const EASE_IN = [0.4, 0, 1, 1];
+const EASE_MOVE = [0.4, 0, 0.1, 1];
 
 function morphScale(count) {
   const n = Math.max(1, Math.min(count, MAX_BEAM_COLORS));
@@ -44,26 +50,32 @@ export function ColorSection({ sectionId = "color" }) {
   const f = morphScale(count);
   // Memoised so the panel's re-renders don't hand Framer new transition
   // objects mid-animation.
-  const { transition, exitTransition } = useMemo(() => {
-    const layout = {
+  const { enterTransition, exitTransition } = useMemo(() => {
+    const layoutSpring = {
       type: "spring",
       duration: LAYOUT_SPRING_DUR * f,
       bounce: LAYOUT_SPRING_BOUNCE,
     };
-    const vis = (dur, ease) => ({ duration: dur * f, ease });
+    const t = (dur, ease) => ({ duration: dur * f, ease });
     return {
-      transition: {
-        layout,
-        opacity: vis(VIS_DUR, EASE_OUT),
-        scale: vis(VIS_DUR, EASE_OUT),
-        filter: vis(VIS_DUR, EASE_OUT),
+      // Width (flexGrow) opens with the spring; visual is the tuned look.
+      enterTransition: {
+        flexGrow: layoutSpring,
+        marginLeft: layoutSpring,
+        opacity: t(VIS_DUR, EASE_OUT),
+        scale: t(VIS_DUR, EASE_OUT),
+        filter: t(VIS_DUR, EASE_OUT),
       },
-      // Exit keeps its own (faster) easing; the layout spring still drives the
-      // simultaneous growth of the remaining pills.
+      // Collapse with a plain tween (not a bouncy spring) so flexGrow lands
+      // exactly on 0 and the element unmounts cleanly. Opacity fades fast so
+      // the pill is gone before its slot is narrower than tall (no capsule).
+      // In-flow on both add and remove → pills can never overlap.
       exitTransition: {
-        opacity: vis(VIS_EXIT_DUR, EASE_IN),
-        scale: vis(VIS_EXIT_DUR, EASE_IN),
-        filter: vis(VIS_EXIT_DUR, EASE_IN),
+        flexGrow: t(COLLAPSE_DUR, EASE_MOVE),
+        marginLeft: t(COLLAPSE_DUR, EASE_MOVE),
+        opacity: t(FADE_EXIT_DUR, EASE_IN),
+        scale: t(VIS_EXIT_DUR, EASE_IN),
+        filter: t(VIS_EXIT_DUR, EASE_IN),
       },
     };
   }, [f]);
@@ -89,18 +101,17 @@ export function ColorSection({ sectionId = "color" }) {
           onChange={(v) => { params.beamColorCount = v; }}
         />
         <div className={PANEL_SETTING_ROW}>
-          <div className="flex w-full gap-2">
-            <AnimatePresence initial={false} mode="popLayout">
+          <div className="flex w-full">
+            <AnimatePresence initial={false}>
               {Array.from({ length: count }, (_, i) => (
                 <motion.div
                   key={i}
-                  layout
-                  className="min-w-0 flex-1"
-                  style={{ transformOrigin: "right center" }}
-                  initial={{ opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
-                  animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-                  exit={{ opacity: 0, scale: 0.8, filter: "blur(6px)", transition: exitTransition }}
-                  transition={transition}
+                  className="min-w-0 overflow-hidden"
+                  style={{ flexBasis: 0, transformOrigin: "right center" }}
+                  initial={{ flexGrow: 0, marginLeft: 0, opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
+                  animate={{ flexGrow: 1, marginLeft: i === 0 ? 0 : 8, opacity: 1, scale: 1, filter: "blur(0px)" }}
+                  exit={{ flexGrow: 0, marginLeft: 0, opacity: 0, scale: 0.8, filter: "blur(6px)", transition: exitTransition }}
+                  transition={enterTransition}
                 >
                   <ColorPopoverField
                     pill
