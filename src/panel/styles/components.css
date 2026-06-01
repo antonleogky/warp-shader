@@ -115,13 +115,14 @@
 
 #panel .segment-art-pop {
   position: absolute;
-  bottom: calc(100% + 8px);
-  z-index: 30;
+  /* tuck the bottom behind the track so the art rises from behind it */
+  bottom: calc(100% - 14px);
+  z-index: 0; /* behind the track (which paints later in the DOM) */
   display: flex;
   justify-content: center;
   pointer-events: none;
   opacity: 0;
-  transform: translateX(-50%) translateY(6px) scale(0.92);
+  transform: translateX(-50%) translateY(8px) scale(0.96);
   transform-origin: bottom center;
   transition:
     left var(--duration-normal) var(--ease-out),
@@ -134,18 +135,17 @@
   transform: translateX(-50%) translateY(0) scale(1);
 }
 
+/* Raw illustration — no card. Fades out at the bottom (gradient → transparent)
+   so it blends into the panel as it meets the control, with a soft shadow. */
 #panel .segment-art-card {
   position: relative;
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
-  padding: 9px;
-  border-radius: 16px;
-  background-color: var(--background);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.08),
-    0 8px 20px rgb(0 0 0 / 0.12);
+  width: 76px;
+  height: 76px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+  filter: drop-shadow(0 5px 6px rgb(0 0 0 / 0.16));
   animation: segment-art-in 240ms var(--ease-out) both;
 }
 
@@ -154,24 +154,10 @@
   height: 100%;
 }
 
-/* Soft pointer tail under the card */
-#panel .segment-art-card::after {
-  content: "";
-  position: absolute;
-  bottom: -4px;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  background-color: var(--background);
-  border-radius: 2px;
-  transform: translateX(-50%) rotate(45deg);
-  box-shadow: 2px 2px 4px rgb(0 0 0 / 0.06);
-}
-
 @keyframes segment-art-in {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.85);
+    transform: translateY(6px) scale(0.9);
   }
   to {
     opacity: 1;
