@@ -135,7 +135,7 @@ export function ScrubField({ label, value, onChange, min, max, step = 0.01, hint
           </div>
         </TooltipTrigger>
         {hint ? (
-          <TooltipContent side="top" className="max-w-[240px]">
+          <TooltipContent side="left" className="max-w-[240px]">
             {hint}
           </TooltipContent>
         ) : null}
