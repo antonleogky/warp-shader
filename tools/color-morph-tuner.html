@@ -219,8 +219,23 @@
     <div class="meta">Spring settle: <b id="settleMs">–</b> ms</div>
 
     <h2>Enter <span style="text-transform:none;font-weight:500;color:var(--muted)">— pill appears</span></h2>
-    <div class="row2" style="margin-bottom:8px">
+    <div class="field">
+      <div class="field-head"><label>Enter from</label></div>
+      <div class="row2">
+        <select class="mini" id="enterDir" style="flex:1">
+          <option value="center" selected>Center (grow)</option>
+          <option value="left">Left</option>
+          <option value="right">Right</option>
+          <option value="bottom">Bottom</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2" id="enterGrowRow" style="margin-bottom:8px">
       <label class="toggle"><input type="checkbox" id="enterGrow" checked /> grow width from 0</label>
+    </div>
+    <div class="field" id="enterDistRow" style="display:none">
+      <div class="field-head"><label>Slide distance</label><span class="val" id="vEnterDist">24</span></div>
+      <input type="range" id="enterDist" min="0" max="120" step="2" value="24" />
     </div>
     <div class="field">
       <div class="field-head"><label>Duration</label><span class="val" id="vEnterDur">320</span></div>
@@ -255,6 +270,21 @@
     <canvas class="easing-canvas" id="enterCurve"></canvas>
 
     <h2>Exit <span style="text-transform:none;font-weight:500;color:var(--muted)">— pill leaves</span></h2>
+    <div class="field">
+      <div class="field-head"><label>Exit to</label></div>
+      <div class="row2">
+        <select class="mini" id="exitDir" style="flex:1">
+          <option value="center" selected>Center (shrink)</option>
+          <option value="left">Left</option>
+          <option value="right">Right</option>
+          <option value="bottom">Bottom</option>
+        </select>
+      </div>
+    </div>
+    <div class="field" id="exitDistRow" style="display:none">
+      <div class="field-head"><label>Slide distance</label><span class="val" id="vExitDist">24</span></div>
+      <input type="range" id="exitDist" min="0" max="120" step="2" value="24" />
+    </div>
     <div class="field">
       <div class="field-head"><label>Duration</label><span class="val" id="vExitDur">200</span></div>
       <input type="range" id="exitDur" min="60" max="800" step="10" value="200" />
@@ -318,13 +348,25 @@ let lastRAF = 0;
 
 const cfg = {
   stiff: 500, damp: 38, mass: 0.8,
-  enterGrow: true, enterDur: 320, enterDelay: 0,
+  enterDir: "center", enterDist: 24, enterGrow: true,
+  enterDur: 320, enterDelay: 0,
   enterScale: 0.5, enterOpacity: 0, enterBlur: 4,
   enterBez: [0.2, 0, 0, 1],
+  exitDir: "center", exitDist: 24,
   exitDur: 200, exitScale: 0.5, exitOpacity: 0, exitBlur: 4,
   exitBez: [0.4, 0, 1, 1],
   gap: 8,
 };
+
+// Map a direction → unit translate vector (px multiplied by distance)
+function dirVec(dir) {
+  switch (dir) {
+    case "left":   return { x: -1, y: 0 };
+    case "right":  return { x: 1, y: 0 };
+    case "bottom": return { x: 0, y: 1 };
+    default:       return { x: 0, y: 0 }; // center
+  }
+}
 
 /* ──────────────────────────────────────────────────────────
    Math helpers
@@ -411,6 +453,10 @@ function buildTimeline(prevCount, newCount) {
   const cont = Math.min(prevCount, newCount);
   const enterEase = cubicBezier(...cfg.enterBez);
   const exitEase = cubicBezier(...cfg.exitBez);
+  const enterCenter = cfg.enterDir === "center";
+  const exitCenter = cfg.exitDir === "center";
+  const enterV = dirVec(cfg.enterDir);
+  const exitV = dirVec(cfg.exitDir);
 
   const frames = [];
   for (let t = 0; t <= T; t++) {
@@ -425,17 +471,21 @@ function buildTimeline(prevCount, newCount) {
         arr.push({
           key: "c" + i, color: PALETTE[i % PALETTE.length],
           x: lerp(fr.x, tgt.x, pl), w: lerp(fr.w, tgt.w, pl),
-          scale: 1, opacity: 1, blur: 0,
+          dx: 0, dy: 0, scale: 1, opacity: 1, blur: 0,
         });
       } else {
-        // entering
-        const startW = cfg.enterGrow ? 0 : tgt.w;
-        const startX = cfg.enterGrow ? tgt.x + tgt.w / 2 : tgt.x;
+        // entering pill
         const te = clamp((t - cfg.enterDelay) / cfg.enterDur, 0, 1);
         const e = enterEase(te);
+        // Center grows width from 0 at its midpoint; directional keeps full
+        // width and slides in from the chosen side via a translate offset.
+        const startW = enterCenter && cfg.enterGrow ? 0 : tgt.w;
+        const startX = enterCenter && cfg.enterGrow ? tgt.x + tgt.w / 2 : tgt.x;
+        const off = (1 - e) * cfg.enterDist;
         arr.push({
           key: "c" + i, color: PALETTE[i % PALETTE.length],
           x: lerp(startX, tgt.x, pl), w: lerp(startW, tgt.w, pl),
+          dx: enterV.x * off, dy: enterV.y * off,
           scale: lerp(cfg.enterScale, 1, e),
           opacity: lerp(cfg.enterOpacity, 1, e),
           blur: lerp(cfg.enterBlur, 0, e),
@@ -448,9 +498,11 @@ function buildTimeline(prevCount, newCount) {
       const last = prevL[i];
       const tx = clamp(t / cfg.exitDur, 0, 1);
       const e = exitEase(tx);
+      const off = e * cfg.exitDist;
       arr.push({
         key: "x" + i, color: PALETTE[i % PALETTE.length],
         x: last.x, w: last.w,
+        dx: exitV.x * off, dy: exitV.y * off,
         scale: lerp(1, cfg.exitScale, e),
         opacity: lerp(1, cfg.exitOpacity, e),
         blur: lerp(0, cfg.exitBlur, e),
@@ -473,7 +525,7 @@ function renderIdle() {
   const L = layoutFor(count);
   drawPills(L.map((p, i) => ({
     key: "c" + i, color: PALETTE[i % PALETTE.length],
-    x: p.x, w: p.w, scale: 1, opacity: 1, blur: 0,
+    x: p.x, w: p.w, dx: 0, dy: 0, scale: 1, opacity: 1, blur: 0,
   })));
 }
 
@@ -498,7 +550,7 @@ function drawPills(pills) {
     el.style.width = Math.max(0, p.w) + "px";
     el.style.background = p.color;
     el.style.opacity = p.opacity;
-    el.style.transform = `scale(${p.scale})`;
+    el.style.transform = `translate(${p.dx || 0}px, ${p.dy || 0}px) scale(${p.scale})`;
     el.style.filter = p.blur > 0.01 ? `blur(${p.blur}px)` : "none";
     seen.add(p.key);
   });
@@ -618,11 +670,13 @@ function bindSlider(id, key, label, fmt) {
 bindSlider("stiff", "stiff", "vStiff");
 bindSlider("damp", "damp", "vDamp");
 bindSlider("mass", "mass", "vMass", v => v.toFixed(2));
+bindSlider("enterDist", "enterDist", "vEnterDist");
 bindSlider("enterDur", "enterDur", "vEnterDur");
 bindSlider("enterDelay", "enterDelay", "vEnterDelay");
 bindSlider("enterScale", "enterScale", "vEnterScale", v => v.toFixed(2));
 bindSlider("enterOpacity", "enterOpacity", "vEnterOpacity", v => v.toFixed(2));
 bindSlider("enterBlur", "enterBlur", "vEnterBlur", v => v.toFixed(1));
+bindSlider("exitDist", "exitDist", "vExitDist");
 bindSlider("exitDur", "exitDur", "vExitDur");
 bindSlider("exitScale", "exitScale", "vExitScale", v => v.toFixed(2));
 bindSlider("exitOpacity", "exitOpacity", "vExitOpacity", v => v.toFixed(2));
@@ -632,6 +686,22 @@ bindSlider("gap", "gap", "vGap");
 document.getElementById("enterGrow").onchange = (e) => {
   cfg.enterGrow = e.target.checked; rebuildIfNeeded(); updateOutput();
 };
+
+// direction selects — center shows the grow toggle, directions show distance
+function refreshDirRows() {
+  const ec = cfg.enterDir === "center";
+  document.getElementById("enterGrowRow").style.display = ec ? "" : "none";
+  document.getElementById("enterDistRow").style.display = ec ? "none" : "";
+  const xc = cfg.exitDir === "center";
+  document.getElementById("exitDistRow").style.display = xc ? "none" : "";
+}
+document.getElementById("enterDir").onchange = (e) => {
+  cfg.enterDir = e.target.value; refreshDirRows(); rebuildIfNeeded(); updateOutput();
+};
+document.getElementById("exitDir").onchange = (e) => {
+  cfg.exitDir = e.target.value; refreshDirRows(); rebuildIfNeeded(); updateOutput();
+};
+refreshDirRows();
 
 // bezier inputs
 function bindBezier(gridId, key, curveId) {
@@ -707,6 +777,35 @@ document.getElementById("fpsSel").onchange = syncTransport;
 ─────────────────────────────────────────────────────────── */
 function updateOutput() {
   const b = a => `[${a.map(n => +(+n).toFixed(3)).join(", ")}]`;
+  const ed = (cfg.enterDur / 1000).toFixed(3);
+  const edl = (cfg.enterDelay / 1000).toFixed(3);
+
+  // Directional offsets: enter starts offset FROM the chosen side (initial),
+  // exit moves TOWARD the chosen side (exit). Center uses no x/y.
+  const ev = dirVec(cfg.enterDir);
+  const xv = dirVec(cfg.exitDir);
+  const initOff = [];
+  if (ev.x) initOff.push(`x: ${ev.x * cfg.enterDist}`);
+  if (ev.y) initOff.push(`y: ${ev.y * cfg.enterDist}`);
+  const animReset = [];
+  if (ev.x) animReset.push("x: 0");
+  if (ev.y) animReset.push("y: 0");
+  const exitOff = [];
+  if (xv.x) exitOff.push(`x: ${xv.x * cfg.exitDist}`);
+  if (xv.y) exitOff.push(`y: ${xv.y * cfg.exitDist}`);
+
+  const initLine = `initial={{ ${initOff.concat([`opacity: ${+cfg.enterOpacity.toFixed(2)}`, `scale: ${+cfg.enterScale.toFixed(2)}`, `filter: "blur(${+cfg.enterBlur.toFixed(1)}px)"`]).join(", ")} }}`;
+  const animLine = `animate={{ ${animReset.concat([`opacity: 1`, `scale: 1`, `filter: "blur(0px)"`]).join(", ")} }}`;
+  const exitLine = `exit={{ ${exitOff.concat([`opacity: ${+cfg.exitOpacity.toFixed(2)}`, `scale: ${+cfg.exitScale.toFixed(2)}`, `filter: "blur(${+cfg.exitBlur.toFixed(1)}px)"`]).join(", ")} }}`;
+
+  // Per-property enter transition (x/y included only when directional)
+  const props = ["opacity", "scale", "filter"];
+  if (ev.x) props.unshift("x");
+  if (ev.y && !ev.x) props.unshift("y");
+  const transLines = props
+    .map(p => `    ${(p + ":").padEnd(8)} { duration: ${ed}, delay: ${edl}, ease: ${b(cfg.enterBez)} },`)
+    .join("\n");
+
   const txt =
 `const SPRING = {
   type: "spring",
@@ -719,20 +818,20 @@ function updateOutput() {
   key={i}
   layout
   className="min-w-0 flex-1"
-  initial={{ opacity: ${+cfg.enterOpacity.toFixed(2)}, scale: ${+cfg.enterScale.toFixed(2)}, filter: "blur(${+cfg.enterBlur.toFixed(1)}px)" }}
-  animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-  exit={{ opacity: ${+cfg.exitOpacity.toFixed(2)}, scale: ${+cfg.exitScale.toFixed(2)}, filter: "blur(${+cfg.exitBlur.toFixed(1)}px)" }}
+  ${initLine}
+  ${animLine}
+  ${exitLine}
   transition={{
     layout: SPRING,
-    opacity: { duration: ${(cfg.enterDur / 1000).toFixed(3)}, delay: ${(cfg.enterDelay / 1000).toFixed(3)}, ease: ${b(cfg.enterBez)} },
-    scale:   { duration: ${(cfg.enterDur / 1000).toFixed(3)}, delay: ${(cfg.enterDelay / 1000).toFixed(3)}, ease: ${b(cfg.enterBez)} },
-    filter:  { duration: ${(cfg.enterDur / 1000).toFixed(3)}, delay: ${(cfg.enterDelay / 1000).toFixed(3)}, ease: ${b(cfg.enterBez)} },
+${transLines}
   }}
   // exit timing (Framer applies these when the element leaves):
   // exitTransition={{ duration: ${(cfg.exitDur / 1000).toFixed(3)}, ease: ${b(cfg.exitBez)} }}
 />
 
-/* gap between pills: ${cfg.gap}px  ·  grow-width-from-0: ${cfg.enterGrow} */`;
+/* enter from: ${cfg.enterDir}${cfg.enterDir === "center" ? " (grow-width-from-0: " + cfg.enterGrow + ")" : " (" + cfg.enterDist + "px)"}
+   exit to:    ${cfg.exitDir}${cfg.exitDir === "center" ? "" : " (" + cfg.exitDist + "px)"}
+   gap: ${cfg.gap}px */`;
   document.getElementById("output").value = txt;
 }
 
