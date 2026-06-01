@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { usePanel } from "@/panel/PanelContext";
 import { FieldGroup } from "@/panel/components/fields/FieldGroup";
 import { ScrubField } from "@/panel/components/fields/ScrubField";
@@ -11,13 +11,9 @@ import { SETTING_HINTS } from "@/panel/lib/settingHints";
 import { PANEL_SETTING_ROW } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
 
-/* ── Beam-color morph (tuned in tools/color-morph-tuner.html) ──────────────
-   Two layers so the crafted visual is never distorted by the space collapse:
-     · OUTER wrapper owns the in-flow space (flexGrow + marginLeft) so pills
-       push/pull each other and never overlap. On exit its collapse is delayed
-       until the visual has faded, so the pill is full width while visible.
-     · INNER wrapper runs the tuned visual exactly as authored — opacity,
-       scale and blur with the spring/eases from the tuner.
+/* ── Beam-color morph — exact config tuned in tools/color-morph-tuner.html.
+   Framer `layout` + AnimatePresence popLayout: the leaving pill scales/blurs/
+   fades IN PLACE while neighbours reflow simultaneously via the layout spring.
    Durations scale with the active-color count (morphScale). */
 const LAYOUT_SPRING_DUR = 0.514;
 const LAYOUT_SPRING_BOUNCE = 0.216;
@@ -47,32 +43,22 @@ export function ColorSection({ sectionId = "color" }) {
   const f = morphScale(count);
   // Memoised so the panel's re-renders don't hand Framer new transition
   // objects mid-animation.
-  const { spaceEnter, spaceExit, visEnter, visExit } = useMemo(() => {
+  const { transition, exitTransition } = useMemo(() => {
+    const vd = VIS_DUR * f;
+    const xd = VIS_EXIT_DUR * f;
     const layoutSpring = {
       type: "spring",
       duration: LAYOUT_SPRING_DUR * f,
       bounce: LAYOUT_SPRING_BOUNCE,
     };
-    const vd = VIS_DUR * f;
-    const xd = VIS_EXIT_DUR * f;
     return {
-      spaceEnter: { flexGrow: layoutSpring, marginLeft: layoutSpring },
-      // Delay the collapse until the visual has faded → pill stays full width
-      // while visible, so its shape never distorts.
-      spaceExit: {
-        flexGrow: { ...layoutSpring, delay: xd },
-        marginLeft: { ...layoutSpring, delay: xd },
-      },
-      visEnter: {
+      transition: {
+        layout: layoutSpring,
         opacity: { duration: vd, ease: EASE_OUT },
         scale: { duration: vd, ease: EASE_OUT },
         filter: { duration: vd, ease: EASE_OUT },
       },
-      visExit: {
-        opacity: { duration: xd, ease: EASE_IN },
-        scale: { duration: xd, ease: EASE_IN },
-        filter: { duration: xd, ease: EASE_IN },
-      },
+      exitTransition: { duration: xd, ease: EASE_IN },
     };
   }, [f]);
 
@@ -97,28 +83,19 @@ export function ColorSection({ sectionId = "color" }) {
           onChange={(v) => { params.beamColorCount = v; }}
         />
         <div className={PANEL_SETTING_ROW}>
-          {/* Gap handled per-item via marginLeft (not flex `gap`) so the
-              collapsing pill closes its own gap — no end-of-exit snap. */}
-          <div className="flex w-full">
-            <AnimatePresence initial={false}>
-              {Array.from({ length: count }, (_, i) => (
-                <motion.div
-                  key={i}
-                  className="min-w-0 overflow-hidden"
-                  style={{ flexBasis: 0 }}
-                  initial={{ flexGrow: 0, marginLeft: 0 }}
-                  animate={{ flexGrow: 1, marginLeft: i === 0 ? 0 : 8 }}
-                  exit={{ flexGrow: 0, marginLeft: 0, transition: spaceExit }}
-                  transition={spaceEnter}
-                >
-                  {/* Tuned visual — exact values from the color-morph tuner */}
+          <LayoutGroup id={`beam-colors-${sectionId}`}>
+            <div className="flex w-full gap-2">
+              <AnimatePresence initial={false} mode="popLayout">
+                {Array.from({ length: count }, (_, i) => (
                   <motion.div
-                    className="w-full"
+                    key={i}
+                    layout
+                    className="min-w-0 flex-1"
                     style={{ transformOrigin: "right center" }}
                     initial={{ opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
                     animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-                    exit={{ opacity: 0, scale: 0.8, filter: "blur(6px)", transition: visExit }}
-                    transition={visEnter}
+                    exit={{ opacity: 0, scale: 0.8, filter: "blur(6px)", transition: exitTransition }}
+                    transition={transition}
                   >
                     <ColorPopoverField
                       pill
@@ -129,10 +106,10 @@ export function ColorSection({ sectionId = "color" }) {
                       onColorChange={(hex) => setBeamColor(i, hex)}
                     />
                   </motion.div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
+                ))}
+              </AnimatePresence>
+            </div>
+          </LayoutGroup>
         </div>
       </FieldGroup>
 
