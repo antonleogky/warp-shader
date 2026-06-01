@@ -38,7 +38,7 @@ export function ColorSection({ sectionId = "color" }) {
           hint={SETTING_HINTS.activeColors}
           min={1} max={MAX_BEAM_COLORS} step={1}
           value={count}
-          onChange={(v) => { params.beamColorCount = v; }}
+          onChange={(v) => { params.beamColorCount = v; notifyChange(); }}
         />
         <div className={PANEL_SETTING_ROW}>
           <LayoutGroup id={`beam-colors-${sectionId}`}>
