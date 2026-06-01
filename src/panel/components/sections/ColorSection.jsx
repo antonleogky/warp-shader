@@ -48,14 +48,12 @@ export function ColorSection({ sectionId = "color" }) {
       enterTransition: {
         flexGrow: grow,
         marginLeft: grow,
-        opacity: { duration: 0.32 * f, ease: EASE_OUT },
-        scale: { duration: 0.32 * f, ease: EASE_OUT },
+        opacity: { duration: 0.18 * f, ease: EASE_OUT },
       },
       exitTransition: {
         flexGrow: grow,
         marginLeft: grow,
-        opacity: { duration: 0.2 * f, ease: EASE_IN },
-        scale: { duration: 0.2 * f, ease: EASE_IN },
+        opacity: { duration: 0.14 * f, ease: EASE_IN },
       },
     };
   }, [f]);
@@ -89,10 +87,10 @@ export function ColorSection({ sectionId = "color" }) {
                 <motion.div
                   key={i}
                   className="min-w-0 overflow-hidden"
-                  style={{ flexBasis: 0, transformOrigin: "right center" }}
-                  initial={{ flexGrow: 0, marginLeft: 0, opacity: 0.6, scale: 0.7 }}
-                  animate={{ flexGrow: 1, marginLeft: i === 0 ? 0 : 8, opacity: 1, scale: 1 }}
-                  exit={{ flexGrow: 0, marginLeft: 0, opacity: 0, scale: 0.8, transition: exitTransition }}
+                  style={{ flexBasis: 0 }}
+                  initial={{ flexGrow: 0, marginLeft: 0, opacity: 0 }}
+                  animate={{ flexGrow: 1, marginLeft: i === 0 ? 0 : 8, opacity: 1 }}
+                  exit={{ flexGrow: 0, marginLeft: 0, opacity: 0, transition: exitTransition }}
                   transition={enterTransition}
                 >
                   <ColorPopoverField
