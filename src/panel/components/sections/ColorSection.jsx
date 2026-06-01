@@ -40,22 +40,22 @@ export function ColorSection({ sectionId = "color" }) {
   );
 
   const f = morphScale(count);
-  // Memoised so the panel's per-frame re-renders (shader tick) don't hand
-  // Framer new transition objects mid-animation, which would stutter the spring.
+  // Memoised so the panel's re-renders don't hand Framer new transition
+  // objects mid-animation, which would stutter the spring.
   const { enterTransition, exitTransition } = useMemo(() => {
     const grow = { type: "spring", duration: LAYOUT_SPRING_DUR * f, bounce: LAYOUT_SPRING_BOUNCE };
     return {
       enterTransition: {
         flexGrow: grow,
+        marginLeft: grow,
         opacity: { duration: 0.32 * f, ease: EASE_OUT },
         scale: { duration: 0.32 * f, ease: EASE_OUT },
-        filter: { duration: 0.32 * f, ease: EASE_OUT },
       },
       exitTransition: {
         flexGrow: grow,
+        marginLeft: grow,
         opacity: { duration: 0.2 * f, ease: EASE_IN },
         scale: { duration: 0.2 * f, ease: EASE_IN },
-        filter: { duration: 0.2 * f, ease: EASE_IN },
       },
     };
   }, [f]);
@@ -81,16 +81,18 @@ export function ColorSection({ sectionId = "color" }) {
           onChange={(v) => { params.beamColorCount = v; }}
         />
         <div className={PANEL_SETTING_ROW}>
-          <div className="flex w-full gap-2">
+          {/* Gap handled per-item via marginLeft (not flex `gap`) so the
+              collapsing pill closes its own gap — no end-of-exit snap. */}
+          <div className="flex w-full">
             <AnimatePresence initial={false}>
               {Array.from({ length: count }, (_, i) => (
                 <motion.div
                   key={i}
                   className="min-w-0 overflow-hidden"
                   style={{ flexBasis: 0, transformOrigin: "right center" }}
-                  initial={{ flexGrow: 0, opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
-                  animate={{ flexGrow: 1, opacity: 1, scale: 1, filter: "blur(0px)" }}
-                  exit={{ flexGrow: 0, opacity: 0, scale: 0.8, filter: "blur(6px)", transition: exitTransition }}
+                  initial={{ flexGrow: 0, marginLeft: 0, opacity: 0.6, scale: 0.7 }}
+                  animate={{ flexGrow: 1, marginLeft: i === 0 ? 0 : 8, opacity: 1, scale: 1 }}
+                  exit={{ flexGrow: 0, marginLeft: 0, opacity: 0, scale: 0.8, transition: exitTransition }}
                   transition={enterTransition}
                 >
                   <ColorPopoverField

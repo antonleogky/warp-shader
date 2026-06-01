@@ -40,7 +40,6 @@ function TooltipContent({
         <span className="panel-tooltip-inner type-caption block">
           {children}
         </span>
-        <TooltipPrimitive.Arrow width={10} height={5} className="fill-[#111111]" />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   );
