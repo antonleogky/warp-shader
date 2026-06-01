@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { usePanel } from "@/panel/PanelContext";
 import { FieldGroup } from "@/panel/components/fields/FieldGroup";
 import { ScrubField } from "@/panel/components/fields/ScrubField";
@@ -11,17 +11,15 @@ import { SETTING_HINTS } from "@/panel/lib/settingHints";
 import { PANEL_SETTING_ROW } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
 
-/* ── Beam-color morph — exact config tuned in tools/color-morph-tuner.html.
-   Framer `layout` + AnimatePresence popLayout: the leaving pill scales/blurs/
-   fades IN PLACE while neighbours reflow simultaneously via the layout spring.
-   Durations scale with the active-color count (morphScale). */
+/* ── Beam-color morph — exact config from tools/color-morph-tuner.html.
+   `layout` animates the flex-1 box (duration-based spring); opacity/scale/blur
+   use the same transition for enter AND exit. Durations scale with the active-
+   color count (morphScale) so perceived speed stays consistent. */
 const LAYOUT_SPRING_DUR = 0.514;
 const LAYOUT_SPRING_BOUNCE = 0.216;
-const VIS_DUR = 0.32;       // enter opacity/scale/filter
-const VIS_EXIT_DUR = 0.20;  // exit opacity/scale/filter
+const VIS_DUR = 0.32;
 const DUR_MIN = 0.7;
 const EASE_OUT = [0.2, 0, 0, 1];
-const EASE_IN = [0.4, 0, 1, 1];
 
 function morphScale(count) {
   const n = Math.max(1, Math.min(count, MAX_BEAM_COLORS));
@@ -43,24 +41,19 @@ export function ColorSection({ sectionId = "color" }) {
   const f = morphScale(count);
   // Memoised so the panel's re-renders don't hand Framer new transition
   // objects mid-animation.
-  const { transition, exitTransition } = useMemo(() => {
-    const vd = VIS_DUR * f;
-    const xd = VIS_EXIT_DUR * f;
-    const layoutSpring = {
-      type: "spring",
-      duration: LAYOUT_SPRING_DUR * f,
-      bounce: LAYOUT_SPRING_BOUNCE,
-    };
-    return {
-      transition: {
-        layout: layoutSpring,
-        opacity: { duration: vd, ease: EASE_OUT },
-        scale: { duration: vd, ease: EASE_OUT },
-        filter: { duration: vd, ease: EASE_OUT },
+  const transition = useMemo(
+    () => ({
+      layout: {
+        type: "spring",
+        duration: LAYOUT_SPRING_DUR * f,
+        bounce: LAYOUT_SPRING_BOUNCE,
       },
-      exitTransition: { duration: xd, ease: EASE_IN },
-    };
-  }, [f]);
+      opacity: { duration: VIS_DUR * f, delay: 0, ease: EASE_OUT },
+      scale: { duration: VIS_DUR * f, delay: 0, ease: EASE_OUT },
+      filter: { duration: VIS_DUR * f, delay: 0, ease: EASE_OUT },
+    }),
+    [f]
+  );
 
   const setBeamColor = (index, hex) => {
     if (!params.beamColors) params.beamColors = [];
@@ -83,33 +76,31 @@ export function ColorSection({ sectionId = "color" }) {
           onChange={(v) => { params.beamColorCount = v; }}
         />
         <div className={PANEL_SETTING_ROW}>
-          <LayoutGroup id={`beam-colors-${sectionId}`}>
-            <div className="flex w-full gap-2">
-              <AnimatePresence initial={false} mode="popLayout">
-                {Array.from({ length: count }, (_, i) => (
-                  <motion.div
-                    key={i}
-                    layout
-                    className="min-w-0 flex-1"
-                    style={{ transformOrigin: "right center" }}
-                    initial={{ opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
-                    animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-                    exit={{ opacity: 0, scale: 0.8, filter: "blur(6px)", transition: exitTransition }}
-                    transition={transition}
-                  >
-                    <ColorPopoverField
-                      pill
-                      color={
-                        normalizeHex(params.beamColors?.[i] ?? "#ffffff") ??
-                        "#ffffff"
-                      }
-                      onColorChange={(hex) => setBeamColor(i, hex)}
-                    />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-          </LayoutGroup>
+          <div className="flex w-full gap-2">
+            <AnimatePresence initial={false}>
+              {Array.from({ length: count }, (_, i) => (
+                <motion.div
+                  key={i}
+                  layout
+                  className="min-w-0 flex-1"
+                  style={{ transformOrigin: "right center" }}
+                  initial={{ opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
+                  animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+                  exit={{ opacity: 0, scale: 0.8, filter: "blur(6px)" }}
+                  transition={transition}
+                >
+                  <ColorPopoverField
+                    pill
+                    color={
+                      normalizeHex(params.beamColors?.[i] ?? "#ffffff") ??
+                      "#ffffff"
+                    }
+                    onColorChange={(hex) => setBeamColor(i, hex)}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
         </div>
       </FieldGroup>
 
