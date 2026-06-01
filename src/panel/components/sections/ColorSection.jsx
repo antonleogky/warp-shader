@@ -1,3 +1,4 @@
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { usePanel } from "@/panel/PanelContext";
 import { FieldGroup } from "@/panel/components/fields/FieldGroup";
 import { ScrubField } from "@/panel/components/fields/ScrubField";
@@ -8,8 +9,10 @@ import { SETTING_HINTS } from "@/panel/lib/settingHints";
 import { PANEL_SETTING_ROW } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
 
+const SPRING = { type: "spring", stiffness: 500, damping: 38, mass: 0.8 };
+
 export function ColorSection({ sectionId = "color" }) {
-  const { params, notifyChange, tick } = usePanel();
+  const { params, notifyChange } = usePanel();
 
   const count = clamp(
     Math.round(params.beamColorCount ?? 4),
@@ -38,32 +41,32 @@ export function ColorSection({ sectionId = "color" }) {
           onChange={(v) => { params.beamColorCount = v; }}
         />
         <div className={PANEL_SETTING_ROW}>
-          <FieldLabel hint="Tap a swatch to edit that beam color." className="mb-2">
-            Beam colors
-          </FieldLabel>
-          <div
-            key={`beams-${tick}-${count}`}
-            className={cn(
-              "grid gap-3",
-              count <= 2 && "grid-cols-2",
-              count === 3 && "grid-cols-3",
-              count >= 4 && "grid-cols-4"
-            )}
-          >
-            {Array.from({ length: count }, (_, i) => (
-              <div key={i} className="flex flex-col items-center gap-2">
-                <span className="type-caption font-medium">{i + 1}</span>
-                <ColorPopoverField
-                  compact
-                  color={
-                    normalizeHex(params.beamColors?.[i] ?? "#ffffff") ??
-                    "#ffffff"
-                  }
-                  onColorChange={(hex) => setBeamColor(i, hex)}
-                />
-              </div>
-            ))}
-          </div>
+          <LayoutGroup id={`beam-colors-${sectionId}`}>
+            <motion.div layout transition={SPRING} className="flex w-full gap-2">
+              <AnimatePresence initial={false} mode="popLayout">
+                {Array.from({ length: count }, (_, i) => (
+                  <motion.div
+                    key={i}
+                    layout
+                    className="min-w-0 flex-1"
+                    initial={{ opacity: 0, scale: 0.5, filter: "blur(4px)" }}
+                    animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, scale: 0.5, filter: "blur(4px)" }}
+                    transition={SPRING}
+                  >
+                    <ColorPopoverField
+                      pill
+                      color={
+                        normalizeHex(params.beamColors?.[i] ?? "#ffffff") ??
+                        "#ffffff"
+                      }
+                      onColorChange={(hex) => setBeamColor(i, hex)}
+                    />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </motion.div>
+          </LayoutGroup>
         </div>
       </FieldGroup>
 

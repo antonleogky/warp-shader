@@ -27,6 +27,8 @@ export function ColorPopoverField({
   onAlphaChange,
   showAlpha = false,
   compact = false,
+  pill = false,
+  fullWidth = false,
   className,
 }) {
   const [open, setOpen] = useState(false);
@@ -35,6 +37,14 @@ export function ColorPopoverField({
     () => hexToRgba(hex, alpha ?? 1),
     [hex, alpha]
   );
+
+  // True when the color is light enough to disappear on a white background
+  const isLight = useMemo(() => {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.85;
+  }, [hex]);
 
   const applyHex = (next) => {
     const norm = normalizeHex(next);
@@ -57,7 +67,17 @@ export function ColorPopoverField({
         {compact ? (
           <button
             type="button"
-            className="panel-tap size-9 shrink-0 rounded-[var(--radius-control)] border border-border shadow-sm transition-[box-shadow,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className={cn("panel-tap size-8 shrink-0 rounded-[var(--radius-control)] transition-[ring,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", isLight && "ring-1 ring-black/10")}
+            style={{
+              backgroundColor: hex,
+              opacity: showAlpha ? (alpha ?? 1) : 1,
+            }}
+            aria-label={`Color ${hex}`}
+          />
+        ) : pill ? (
+          <button
+            type="button"
+            className={cn("panel-tap h-8 w-full flex-1 rounded-full transition-[transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-none", isLight && "ring-1 ring-black/10")}
             style={{
               backgroundColor: hex,
               opacity: showAlpha ? (alpha ?? 1) : 1,
@@ -68,10 +88,10 @@ export function ColorPopoverField({
           <Button
             type="button"
             variant="outline"
-            className="type-mono h-9 gap-2 rounded-full px-3 font-normal uppercase shadow-none"
+            className={cn("type-mono h-8 gap-2 rounded-full px-3 font-normal uppercase shadow-none", fullWidth && "w-full justify-between")}
           >
             <span
-              className="size-5 shrink-0 rounded-full border border-border"
+              className="size-5 shrink-0 rounded-full ring-1 ring-black/10"
               style={{
                 backgroundColor: hex,
                 opacity: showAlpha ? (alpha ?? 1) : 1,
@@ -123,18 +143,19 @@ export function ColorPopoverField({
     </Popover>
   );
 
-  if (compact) {
-    return <div className={className}>{picker}</div>;
+  if (compact || pill) {
+    return <div className={cn("contents", className)}>{picker}</div>;
   }
 
   return (
     <div
       className={cn(
-        cn("flex items-center justify-between gap-3", PANEL_SETTING_PY),
+        fullWidth ? PANEL_SETTING_PY : "flex items-center justify-between gap-3",
+        !fullWidth && PANEL_SETTING_PY,
         className
       )}
     >
-      <FieldLabel hint={hint}>{label}</FieldLabel>
+      {!fullWidth && <FieldLabel hint={hint}>{label}</FieldLabel>}
       {picker}
     </div>
   );

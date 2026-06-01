@@ -71,7 +71,7 @@ export function ShapeSection({ sectionId = "shape" }) {
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 gap-1.5 rounded-full px-3 shadow-none"
+            className="h-8 gap-1.5 rounded-full px-3 shadow-none"
             onClick={() => {
               params.seed = Math.round(Math.random() * 1000) / 10;
               notifyChange();

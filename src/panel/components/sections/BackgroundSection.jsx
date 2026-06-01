@@ -51,10 +51,10 @@ export function BackgroundSection({ sectionId = "background" }) {
         {mode === "color" && (
           <>
             <ColorPopoverField
-              label="Fill"
               hint={SETTING_HINTS.bgFill}
               color={params.backgroundColor}
               onColorChange={(hex) => patch({ backgroundColor: hex })}
+              fullWidth
             />
             <ScrubField
               label="Opacity"
@@ -83,7 +83,7 @@ export function BackgroundSection({ sectionId = "background" }) {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-9 flex-1 shadow-none"
+                className="h-8 flex-1 shadow-none"
                 onClick={() => fileRef.current?.click()}
               >
                 {params.backgroundImageDataUrl ? "Replace" : "Upload image"}
@@ -92,7 +92,7 @@ export function BackgroundSection({ sectionId = "background" }) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-9 rounded-full"
+                className="h-8 rounded-full"
                 disabled={!params.backgroundImageDataUrl}
                 onClick={() => patch({ backgroundImageDataUrl: "", backgroundUseImage: false })}
               >

@@ -27,9 +27,9 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "type-control h-10 rounded-full px-5 has-[>svg]:px-4",
+        default: "type-control h-8 rounded-full px-5 has-[>svg]:px-4",
         xs: "h-7 gap-1 rounded-full px-3 text-xs has-[>svg]:px-2 [&_svg:not([class*='size-'])]:size-3",
-        sm: "type-control h-9 gap-1.5 rounded-full px-4 has-[>svg]:px-3",
+        sm: "type-control h-8 gap-1.5 rounded-full px-4 has-[>svg]:px-3",
         lg: "type-control h-11 rounded-full px-6 has-[>svg]:px-5",
         icon: "size-10 rounded-full",
         "icon-xs": "size-7 rounded-full [&_svg:not([class*='size-'])]:size-3",

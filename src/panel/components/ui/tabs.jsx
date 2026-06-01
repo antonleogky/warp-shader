@@ -34,7 +34,7 @@ const tabsListVariants = cva(
           "h-9 rounded-lg bg-muted p-[3px] group-data-[orientation=vertical]/tabs:h-fit",
         line: "h-9 gap-1 rounded-none bg-transparent group-data-[orientation=vertical]/tabs:h-fit",
         segment:
-          "segment-track h-10 w-full gap-0 rounded-full bg-muted/60 p-1",
+          "segment-track h-9 w-full gap-0 rounded-full bg-muted/60 p-1",
       },
     },
     defaultVariants: {
