@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Color Morph Tuner</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #111111;
+    --muted: #86888d;
+    --line: #ececec;
+    --pill-bg: #f0f0f0;
+    --accent: #111111;
+    --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { display: grid; grid-template-columns: 1fr 380px; height: 100vh; }
+  .stage {
+    display: flex; flex-direction: column; gap: 24px;
+    padding: 32px; overflow: auto;
+    border-right: 1px solid var(--line);
+  }
+  .panel {
+    padding: 20px; overflow: auto;
+    background: #fafafa;
+  }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  h2 {
+    font-size: 11px; font-weight: 600; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--muted);
+    margin: 22px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line);
+  }
+  h2:first-of-type { margin-top: 8px; }
+
+  /* ── Preview ─────────────────────────────────────────── */
+  .preview-card {
+    background: #fff; border: 1px solid var(--line); border-radius: 16px;
+    padding: 28px 20px; box-shadow: 0 1px 2px rgba(0,0,0,.03);
+  }
+  .preview-label {
+    font-size: 11px; font-weight: 600; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 14px;
+  }
+  .pill-stage {
+    position: relative; width: 100%; height: 32px;
+    margin: 0 auto;
+  }
+  .pill {
+    position: absolute; top: 0; height: 32px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.06);
+    will-change: transform, opacity, filter, width, left;
+  }
+  .controls-row { display: flex; gap: 8px; margin-top: 22px; align-items: center; }
+  button.act {
+    height: 32px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: #fff; color: var(--fg);
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: background .12s, transform .1s;
+  }
+  button.act:hover { background: #f5f5f5; }
+  button.act:active { transform: scale(.97); }
+  button.act.primary { background: #111; color: #fff; border-color: #111; }
+  .count-badge {
+    margin-left: auto; font-variant-numeric: tabular-nums;
+    color: var(--muted); font-size: 12px;
+  }
+
+  /* ── Transport / scrubber ────────────────────────────── */
+  .transport {
+    background: #fff; border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px;
+  }
+  .scrub-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px; font-variant-numeric: tabular-nums;
+  }
+  .scrub-head .frame-readout { font-size: 12px; color: var(--muted); }
+  .scrub-head .frame-readout b { color: var(--fg); font-weight: 600; }
+  input[type=range].scrubber { width: 100%; accent-color: #111; }
+  .transport-btns { display: flex; gap: 6px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+  .transport-btns button {
+    height: 30px; min-width: 30px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; cursor: pointer;
+    font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums;
+  }
+  .transport-btns button:hover { background: #f5f5f5; }
+  .transport-btns button:active { transform: scale(.96); }
+  .transport-btns .spacer { flex: 1; }
+  .mini-label { font-size: 11px; color: var(--muted); }
+  select.mini {
+    height: 30px; border-radius: 8px; border: 1px solid var(--line);
+    background: #fff; padding: 0 6px; font-size: 12px;
+  }
+
+  /* ── Controls ────────────────────────────────────────── */
+  .field { margin-bottom: 12px; }
+  .field-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 4px;
+  }
+  .field-head label { font-size: 12px; font-weight: 500; }
+  .field-head .val {
+    font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .field input[type=range] { width: 100%; accent-color: #111; }
+  .bezier-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .bezier-grid input {
+    width: 100%; height: 28px; border: 1px solid var(--line); border-radius: 7px;
+    padding: 0 6px; font-size: 12px; font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .row2 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .preset-row button {
+    height: 26px; padding: 0 9px; border-radius: 7px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; font-size: 11px;
+  }
+  .preset-row button:hover { background: #f3f3f3; }
+  .toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; }
+  .meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Output ──────────────────────────────────────────── */
+  .output-wrap { padding: 0 20px 24px; grid-column: 1 / -1; border-top: 1px solid var(--line); background: #fafafa; }
+  .output-head { display: flex; align-items: center; gap: 10px; padding: 14px 0 8px; }
+  textarea.out {
+    width: 100%; height: 200px; resize: vertical;
+    font: 12px/1.55 ui-monospace, "SF Mono", Menlo, monospace;
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+    background: #fff; color: #111; white-space: pre;
+  }
+  button.copy {
+    height: 30px; padding: 0 14px; border-radius: 8px; cursor: pointer;
+    border: 1px solid #111; background: #111; color: #fff; font-weight: 500; font-size: 12px;
+  }
+  button.copy:active { transform: scale(.97); }
+  .layout-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .easing-canvas { width: 100%; height: 56px; border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ── STAGE ──────────────────────────────────────────── -->
+  <div class="stage">
+    <div>
+      <h1>Color Morph Tuner</h1>
+      <div class="meta">Tune the add/remove morph for beam-color pills, then scrub frame-by-frame.</div>
+    </div>
+
+    <div class="preview-card">
+      <div class="preview-label">Beam colors</div>
+      <div class="pill-stage" id="stage"></div>
+      <div class="controls-row">
+        <button class="act" id="btnRemove">– Remove</button>
+        <button class="act primary" id="btnAdd">+ Add</button>
+        <button class="act" id="btnReplay">↻ Replay</button>
+        <span class="count-badge" id="countBadge">4 colors</span>
+      </div>
+    </div>
+
+    <div class="transport">
+      <div class="scrub-head">
+        <div class="frame-readout">
+          Frame <b id="frameNow">0</b> / <span id="frameTotal">0</span>
+          &nbsp;·&nbsp; <b id="msNow">0</b> ms / <span id="msTotal">0</span> ms
+        </div>
+        <div class="mini-label" id="phaseLabel">idle</div>
+      </div>
+      <input type="range" class="scrubber" id="scrubber" min="0" max="1000" value="0" step="1" />
+      <div class="transport-btns">
+        <button id="btnFirst" title="Jump to start">⏮</button>
+        <button id="btnPrev" title="Previous frame">◀ frame</button>
+        <button id="btnPlay" title="Play / pause">▶ Play</button>
+        <button id="btnNext" title="Next frame">frame ▶</button>
+        <button id="btnLast" title="Jump to end">⏭</button>
+        <span class="spacer"></span>
+        <span class="mini-label">fps</span>
+        <select class="mini" id="fpsSel">
+          <option value="24">24</option>
+          <option value="30">30</option>
+          <option value="60" selected>60</option>
+          <option value="120">120</option>
+        </select>
+        <span class="mini-label">speed</span>
+        <select class="mini" id="speedSel">
+          <option value="0.1">0.1×</option>
+          <option value="0.25">0.25×</option>
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+        </select>
+        <label class="toggle"><input type="checkbox" id="loopChk" /> loop</label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CONTROLS ───────────────────────────────────────── -->
+  <div class="panel">
+    <h2>Layout spring <span style="text-transform:none;font-weight:500;color:var(--muted)">— pill resize / slide</span></h2>
+    <div class="field">
+      <div class="field-head"><label>Stiffness</label><span class="val" id="vStiff">500</span></div>
+      <input type="range" id="stiff" min="50" max="1200" step="10" value="500" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Damping</label><span class="val" id="vDamp">38</span></div>
+      <input type="range" id="damp" min="5" max="100" step="1" value="38" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Mass</label><span class="val" id="vMass">0.8</span></div>
+      <input type="range" id="mass" min="0.2" max="3" step="0.05" value="0.8" />
+    </div>
+    <div class="meta">Spring settle: <b id="settleMs">–</b> ms</div>
+
+    <h2>Enter <span style="text-transform:none;font-weight:500;color:var(--muted)">— pill appears</span></h2>
+    <div class="row2" style="margin-bottom:8px">
+      <label class="toggle"><input type="checkbox" id="enterGrow" checked /> grow width from 0</label>
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Duration</label><span class="val" id="vEnterDur">320</span></div>
+      <input type="range" id="enterDur" min="60" max="800" step="10" value="320" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Delay</label><span class="val" id="vEnterDelay">0</span></div>
+      <input type="range" id="enterDelay" min="0" max="300" step="5" value="0" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Scale from</label><span class="val" id="vEnterScale">0.50</span></div>
+      <input type="range" id="enterScale" min="0" max="1" step="0.01" value="0.5" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Opacity from</label><span class="val" id="vEnterOpacity">0.00</span></div>
+      <input type="range" id="enterOpacity" min="0" max="1" step="0.01" value="0" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Blur from</label><span class="val" id="vEnterBlur">4.0</span></div>
+      <input type="range" id="enterBlur" min="0" max="20" step="0.5" value="4" />
+    </div>
+    <div class="preset-row" data-ease="enter">
+      <button data-b="0.2,0,0,1">easeOut</button>
+      <button data-b="0.4,0,0.2,1">smooth</button>
+      <button data-b="0.34,1.56,0.64,1">overshoot</button>
+      <button data-b="0,0,1,1">linear</button>
+    </div>
+    <div class="bezier-grid" id="enterBezier">
+      <input data-i="0" value="0.2" /><input data-i="1" value="0" />
+      <input data-i="2" value="0" /><input data-i="3" value="1" />
+    </div>
+    <canvas class="easing-canvas" id="enterCurve"></canvas>
+
+    <h2>Exit <span style="text-transform:none;font-weight:500;color:var(--muted)">— pill leaves</span></h2>
+    <div class="field">
+      <div class="field-head"><label>Duration</label><span class="val" id="vExitDur">200</span></div>
+      <input type="range" id="exitDur" min="60" max="800" step="10" value="200" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Scale to</label><span class="val" id="vExitScale">0.50</span></div>
+      <input type="range" id="exitScale" min="0" max="1.5" step="0.01" value="0.5" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Opacity to</label><span class="val" id="vExitOpacity">0.00</span></div>
+      <input type="range" id="exitOpacity" min="0" max="1" step="0.01" value="0" />
+    </div>
+    <div class="field">
+      <div class="field-head"><label>Blur to</label><span class="val" id="vExitBlur">4.0</span></div>
+      <input type="range" id="exitBlur" min="0" max="20" step="0.5" value="4" />
+    </div>
+    <div class="preset-row" data-ease="exit">
+      <button data-b="0.4,0,1,1">easeIn</button>
+      <button data-b="0.4,0,0.2,1">smooth</button>
+      <button data-b="0.2,0,0,1">easeOut</button>
+      <button data-b="0,0,1,1">linear</button>
+    </div>
+    <div class="bezier-grid" id="exitBezier">
+      <input data-i="0" value="0.4" /><input data-i="1" value="0" />
+      <input data-i="2" value="1" /><input data-i="3" value="1" />
+    </div>
+    <canvas class="easing-canvas" id="exitCurve"></canvas>
+
+    <h2>Layout</h2>
+    <div class="field">
+      <div class="field-head"><label>Gap</label><span class="val" id="vGap">8</span></div>
+      <input type="range" id="gap" min="0" max="24" step="1" value="8" />
+    </div>
+  </div>
+
+  <!-- ── OUTPUT ─────────────────────────────────────────── -->
+  <div class="output-wrap">
+    <div class="output-head">
+      <strong style="font-size:12px;">Framer Motion config</strong>
+      <button class="copy" id="copyBtn">Copy</button>
+      <span class="mini-label" id="copyMsg"></span>
+    </div>
+    <textarea class="out" id="output" spellcheck="false" readonly></textarea>
+  </div>
+</div>
+
+<script>
+/* ──────────────────────────────────────────────────────────
+   State
+─────────────────────────────────────────────────────────── */
+const PALETTE = ["#22d3ee", "#3b82f6", "#a855f7", "#ffffff", "#34d399", "#f59e0b"];
+const STAGE_W = () => document.getElementById("stage").clientWidth;
+const PILL_H = 32;
+const MAX = 6, MIN = 1;
+
+let count = 4;
+let timeline = null;     // { frames:[...], T, phase }
+let playT = 0;           // current time in ms
+let playing = false;
+let lastRAF = 0;
+
+const cfg = {
+  stiff: 500, damp: 38, mass: 0.8,
+  enterGrow: true, enterDur: 320, enterDelay: 0,
+  enterScale: 0.5, enterOpacity: 0, enterBlur: 4,
+  enterBez: [0.2, 0, 0, 1],
+  exitDur: 200, exitScale: 0.5, exitOpacity: 0, exitBlur: 4,
+  exitBez: [0.4, 0, 1, 1],
+  gap: 8,
+};
+
+/* ──────────────────────────────────────────────────────────
+   Math helpers
+─────────────────────────────────────────────────────────── */
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// Cubic-bezier easing (Newton-Raphson), matches CSS cubic-bezier
+function cubicBezier(p1x, p1y, p2x, p2y) {
+  const A = (a, b) => 1 - 3 * b + 3 * a;
+  const B = (a, b) => 3 * b - 6 * a;
+  const C = (a) => 3 * a;
+  const calc = (t, a, b) => ((A(a, b) * t + B(a, b)) * t + C(a)) * t;
+  const slope = (t, a, b) => 3 * A(a, b) * t * t + 2 * B(a, b) * t + C(a);
+  function tForX(x) {
+    let t = x;
+    for (let i = 0; i < 8; i++) {
+      const xn = calc(t, p1x, p2x) - x;
+      const d = slope(t, p1x, p2x);
+      if (Math.abs(xn) < 1e-5) return t;
+      if (Math.abs(d) < 1e-6) break;
+      t -= xn / d;
+    }
+    // bisection fallback
+    let lo = 0, hi = 1;
+    t = x;
+    while (lo < hi) {
+      const xn = calc(t, p1x, p2x);
+      if (Math.abs(xn - x) < 1e-5) return t;
+      if (xn < x) lo = t; else hi = t;
+      t = (lo + hi) / 2;
+    }
+    return t;
+  }
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    return calc(tForX(x), p1y, p2y);
+  };
+}
+
+// Integrate a spring (from 0 → 1, v0 = 0). Returns normalized progress per ms.
+function springProgress(stiffness, damping, mass) {
+  const buf = [];
+  let x = 0, v = 0;
+  const to = 1, sdt = 1 / 1000; // 1 ms step
+  for (let i = 0; i < 4000; i++) {
+    buf.push(x);
+    const a = (-stiffness * (x - to) - damping * v) / mass;
+    v += a * sdt;
+    x += v * sdt;
+    if (Math.abs(x - to) < 0.0008 && Math.abs(v) < 0.0008) { buf.push(1); break; }
+  }
+  if (buf.length < 2) buf.push(1);
+  return buf;
+}
+
+/* ──────────────────────────────────────────────────────────
+   Layout: equal-width pills sharing the stage
+─────────────────────────────────────────────────────────── */
+function layoutFor(n) {
+  const W = STAGE_W();
+  const g = cfg.gap;
+  const w = (W - g * (n - 1)) / n;
+  const out = [];
+  for (let i = 0; i < n; i++) out.push({ x: i * (w + g), w });
+  return out;
+}
+
+/* ──────────────────────────────────────────────────────────
+   Build the morph timeline (deterministic frame buffer)
+─────────────────────────────────────────────────────────── */
+function buildTimeline(prevCount, newCount) {
+  const layoutP = springProgress(cfg.stiff, cfg.damp, cfg.mass);
+  const settle = layoutP.length;
+  document.getElementById("settleMs").textContent = settle;
+
+  const enterEnd = cfg.enterDelay + cfg.enterDur;
+  const exitEnd = cfg.exitDur;
+  const T = Math.max(settle, enterEnd, exitEnd, 1);
+
+  const prevL = layoutFor(prevCount);
+  const newL = layoutFor(newCount);
+  const cont = Math.min(prevCount, newCount);
+  const enterEase = cubicBezier(...cfg.enterBez);
+  const exitEase = cubicBezier(...cfg.exitBez);
+
+  const frames = [];
+  for (let t = 0; t <= T; t++) {
+    const pl = t >= settle ? 1 : layoutP[t];
+    const arr = [];
+
+    // continuing + entering pills (new layout)
+    for (let i = 0; i < newCount; i++) {
+      const tgt = newL[i];
+      if (i < cont) {
+        const fr = prevL[i];
+        arr.push({
+          key: "c" + i, color: PALETTE[i % PALETTE.length],
+          x: lerp(fr.x, tgt.x, pl), w: lerp(fr.w, tgt.w, pl),
+          scale: 1, opacity: 1, blur: 0,
+        });
+      } else {
+        // entering
+        const startW = cfg.enterGrow ? 0 : tgt.w;
+        const startX = cfg.enterGrow ? tgt.x + tgt.w / 2 : tgt.x;
+        const te = clamp((t - cfg.enterDelay) / cfg.enterDur, 0, 1);
+        const e = enterEase(te);
+        arr.push({
+          key: "c" + i, color: PALETTE[i % PALETTE.length],
+          x: lerp(startX, tgt.x, pl), w: lerp(startW, tgt.w, pl),
+          scale: lerp(cfg.enterScale, 1, e),
+          opacity: lerp(cfg.enterOpacity, 1, e),
+          blur: lerp(cfg.enterBlur, 0, e),
+        });
+      }
+    }
+
+    // exiting pills (frozen at their old slot, popLayout-style)
+    for (let i = newCount; i < prevCount; i++) {
+      const last = prevL[i];
+      const tx = clamp(t / cfg.exitDur, 0, 1);
+      const e = exitEase(tx);
+      arr.push({
+        key: "x" + i, color: PALETTE[i % PALETTE.length],
+        x: last.x, w: last.w,
+        scale: lerp(1, cfg.exitScale, e),
+        opacity: lerp(1, cfg.exitOpacity, e),
+        blur: lerp(0, cfg.exitBlur, e),
+        exiting: true,
+      });
+    }
+
+    frames.push(arr);
+  }
+
+  return { frames, T, phase: newCount > prevCount ? "enter" : "exit" };
+}
+
+/* ──────────────────────────────────────────────────────────
+   Rendering
+─────────────────────────────────────────────────────────── */
+const stageEl = document.getElementById("stage");
+
+function renderIdle() {
+  const L = layoutFor(count);
+  drawPills(L.map((p, i) => ({
+    key: "c" + i, color: PALETTE[i % PALETTE.length],
+    x: p.x, w: p.w, scale: 1, opacity: 1, blur: 0,
+  })));
+}
+
+function renderFrame(t) {
+  if (!timeline) return renderIdle();
+  const idx = clamp(Math.round(t), 0, timeline.frames.length - 1);
+  drawPills(timeline.frames[idx]);
+}
+
+function drawPills(pills) {
+  // reconcile DOM nodes by key
+  const seen = new Set();
+  pills.forEach((p) => {
+    let el = stageEl.querySelector(`[data-key="${p.key}"]`);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "pill";
+      el.dataset.key = p.key;
+      stageEl.appendChild(el);
+    }
+    el.style.left = p.x + "px";
+    el.style.width = Math.max(0, p.w) + "px";
+    el.style.background = p.color;
+    el.style.opacity = p.opacity;
+    el.style.transform = `scale(${p.scale})`;
+    el.style.filter = p.blur > 0.01 ? `blur(${p.blur}px)` : "none";
+    seen.add(p.key);
+  });
+  // remove stale nodes
+  [...stageEl.children].forEach((el) => {
+    if (!seen.has(el.dataset.key)) el.remove();
+  });
+}
+
+/* ──────────────────────────────────────────────────────────
+   Transport
+─────────────────────────────────────────────────────────── */
+const scrubber = document.getElementById("scrubber");
+const frameNow = document.getElementById("frameNow");
+const frameTotal = document.getElementById("frameTotal");
+const msNow = document.getElementById("msNow");
+const msTotal = document.getElementById("msTotal");
+const phaseLabel = document.getElementById("phaseLabel");
+const btnPlay = document.getElementById("btnPlay");
+
+function fps() { return +document.getElementById("fpsSel").value; }
+function speed() { return +document.getElementById("speedSel").value; }
+function frameMs() { return 1000 / fps(); }
+
+function syncTransport() {
+  const T = timeline ? timeline.T : 0;
+  scrubber.max = T;
+  scrubber.value = playT;
+  const fm = frameMs();
+  frameNow.textContent = Math.round(playT / fm);
+  frameTotal.textContent = Math.round(T / fm);
+  msNow.textContent = Math.round(playT);
+  msTotal.textContent = Math.round(T);
+  phaseLabel.textContent = timeline ? timeline.phase : "idle";
+}
+
+function seek(t) {
+  if (!timeline) return;
+  playT = clamp(t, 0, timeline.T);
+  renderFrame(playT);
+  syncTransport();
+}
+
+function play() {
+  if (!timeline) return;
+  if (playT >= timeline.T) playT = 0;
+  playing = true;
+  btnPlay.textContent = "❚❚ Pause";
+  lastRAF = performance.now();
+  requestAnimationFrame(loop);
+}
+function pause() {
+  playing = false;
+  btnPlay.textContent = "▶ Play";
+}
+function loop(now) {
+  if (!playing) return;
+  const dt = (now - lastRAF) * speed();
+  lastRAF = now;
+  playT += dt;
+  if (playT >= timeline.T) {
+    if (document.getElementById("loopChk").checked) {
+      playT = 0;
+    } else {
+      playT = timeline.T; renderFrame(playT); syncTransport(); pause(); return;
+    }
+  }
+  renderFrame(playT);
+  syncTransport();
+  requestAnimationFrame(loop);
+}
+
+function trigger(prevCount, newCount) {
+  timeline = buildTimeline(prevCount, newCount);
+  count = newCount;
+  document.getElementById("countBadge").textContent = count + (count === 1 ? " color" : " colors");
+  playT = 0;
+  syncTransport();
+  play();
+}
+
+/* ──────────────────────────────────────────────────────────
+   Wire up controls
+─────────────────────────────────────────────────────────── */
+document.getElementById("btnAdd").onclick = () => {
+  if (count >= MAX) return;
+  trigger(count, count + 1);
+};
+document.getElementById("btnRemove").onclick = () => {
+  if (count <= MIN) return;
+  trigger(count, count - 1);
+};
+document.getElementById("btnReplay").onclick = () => {
+  if (!timeline) return; playT = 0; play();
+};
+
+btnPlay.onclick = () => (playing ? pause() : play());
+document.getElementById("btnFirst").onclick = () => { pause(); seek(0); };
+document.getElementById("btnLast").onclick = () => { pause(); seek(timeline ? timeline.T : 0); };
+document.getElementById("btnPrev").onclick = () => { pause(); seek(playT - frameMs()); };
+document.getElementById("btnNext").onclick = () => { pause(); seek(playT + frameMs()); };
+scrubber.oninput = () => { pause(); seek(+scrubber.value); };
+
+// sliders → cfg
+function bindSlider(id, key, label, fmt) {
+  const el = document.getElementById(id);
+  const out = document.getElementById(label);
+  const apply = () => {
+    cfg[key] = +el.value;
+    if (out) out.textContent = fmt ? fmt(+el.value) : el.value;
+    rebuildIfNeeded();
+    updateOutput();
+  };
+  el.oninput = apply;
+  apply();
+}
+bindSlider("stiff", "stiff", "vStiff");
+bindSlider("damp", "damp", "vDamp");
+bindSlider("mass", "mass", "vMass", v => v.toFixed(2));
+bindSlider("enterDur", "enterDur", "vEnterDur");
+bindSlider("enterDelay", "enterDelay", "vEnterDelay");
+bindSlider("enterScale", "enterScale", "vEnterScale", v => v.toFixed(2));
+bindSlider("enterOpacity", "enterOpacity", "vEnterOpacity", v => v.toFixed(2));
+bindSlider("enterBlur", "enterBlur", "vEnterBlur", v => v.toFixed(1));
+bindSlider("exitDur", "exitDur", "vExitDur");
+bindSlider("exitScale", "exitScale", "vExitScale", v => v.toFixed(2));
+bindSlider("exitOpacity", "exitOpacity", "vExitOpacity", v => v.toFixed(2));
+bindSlider("exitBlur", "exitBlur", "vExitBlur", v => v.toFixed(1));
+bindSlider("gap", "gap", "vGap");
+
+document.getElementById("enterGrow").onchange = (e) => {
+  cfg.enterGrow = e.target.checked; rebuildIfNeeded(); updateOutput();
+};
+
+// bezier inputs
+function bindBezier(gridId, key, curveId) {
+  const grid = document.getElementById(gridId);
+  const inputs = [...grid.querySelectorAll("input")];
+  const redraw = () => {
+    cfg[key] = inputs.map(i => +i.value);
+    drawCurve(curveId, cfg[key]);
+    rebuildIfNeeded(); updateOutput();
+  };
+  inputs.forEach(i => i.oninput = redraw);
+  redraw();
+}
+bindBezier("enterBezier", "enterBez", "enterCurve");
+bindBezier("exitBezier", "exitBez", "exitCurve");
+
+// bezier presets
+document.querySelectorAll(".preset-row").forEach(row => {
+  const which = row.dataset.ease;
+  const gridId = which === "enter" ? "enterBezier" : "exitBezier";
+  row.querySelectorAll("button").forEach(b => {
+    b.onclick = () => {
+      const vals = b.dataset.b.split(",");
+      const inputs = document.getElementById(gridId).querySelectorAll("input");
+      inputs.forEach((inp, i) => inp.value = vals[i]);
+      inputs[0].dispatchEvent(new Event("input"));
+    };
+  });
+});
+
+function drawCurve(canvasId, bez) {
+  const c = document.getElementById(canvasId);
+  const dpr = window.devicePixelRatio || 1;
+  const W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr;
+  const ctx = c.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#eee"; ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+  const ease = cubicBezier(...bez);
+  ctx.beginPath();
+  ctx.strokeStyle = "#111"; ctx.lineWidth = 2;
+  const pad = 6;
+  for (let i = 0; i <= 100; i++) {
+    const x = i / 100;
+    const y = ease(x);
+    const px = pad + x * (W - 2 * pad);
+    const py = (H - pad) - y * (H - 2 * pad);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+}
+
+let rebuildPending = false;
+function rebuildIfNeeded() {
+  // If a timeline exists, rebuild it from current params at the same phase
+  // so scrubbing reflects edits live.
+  if (!timeline) { renderIdle(); return; }
+  const wasPlaying = playing;
+  const frac = timeline.T > 0 ? playT / timeline.T : 0;
+  const prevCount = timeline.phase === "enter" ? count - 1 : count + 1;
+  timeline = buildTimeline(prevCount, count);
+  playT = clamp(frac * timeline.T, 0, timeline.T);
+  renderFrame(playT);
+  syncTransport();
+}
+
+document.getElementById("fpsSel").onchange = syncTransport;
+
+/* ──────────────────────────────────────────────────────────
+   Output config
+─────────────────────────────────────────────────────────── */
+function updateOutput() {
+  const b = a => `[${a.map(n => +(+n).toFixed(3)).join(", ")}]`;
+  const txt =
+`const SPRING = {
+  type: "spring",
+  stiffness: ${cfg.stiff},
+  damping: ${cfg.damp},
+  mass: ${cfg.mass},
+};
+
+<motion.div
+  key={i}
+  layout
+  className="min-w-0 flex-1"
+  initial={{ opacity: ${+cfg.enterOpacity.toFixed(2)}, scale: ${+cfg.enterScale.toFixed(2)}, filter: "blur(${+cfg.enterBlur.toFixed(1)}px)" }}
+  animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+  exit={{ opacity: ${+cfg.exitOpacity.toFixed(2)}, scale: ${+cfg.exitScale.toFixed(2)}, filter: "blur(${+cfg.exitBlur.toFixed(1)}px)" }}
+  transition={{
+    layout: SPRING,
+    opacity: { duration: ${(cfg.enterDur / 1000).toFixed(3)}, delay: ${(cfg.enterDelay / 1000).toFixed(3)}, ease: ${b(cfg.enterBez)} },
+    scale:   { duration: ${(cfg.enterDur / 1000).toFixed(3)}, delay: ${(cfg.enterDelay / 1000).toFixed(3)}, ease: ${b(cfg.enterBez)} },
+    filter:  { duration: ${(cfg.enterDur / 1000).toFixed(3)}, delay: ${(cfg.enterDelay / 1000).toFixed(3)}, ease: ${b(cfg.enterBez)} },
+  }}
+  // exit timing (Framer applies these when the element leaves):
+  // exitTransition={{ duration: ${(cfg.exitDur / 1000).toFixed(3)}, ease: ${b(cfg.exitBez)} }}
+/>
+
+/* gap between pills: ${cfg.gap}px  ·  grow-width-from-0: ${cfg.enterGrow} */`;
+  document.getElementById("output").value = txt;
+}
+
+document.getElementById("copyBtn").onclick = () => {
+  navigator.clipboard.writeText(document.getElementById("output").value);
+  const m = document.getElementById("copyMsg");
+  m.textContent = "copied ✓";
+  setTimeout(() => (m.textContent = ""), 1400);
+};
+
+/* ──────────────────────────────────────────────────────────
+   Boot
+─────────────────────────────────────────────────────────── */
+window.addEventListener("resize", () => { if (timeline) rebuildIfNeeded(); else renderIdle(); });
+renderIdle();
+syncTransport();
+updateOutput();
+</script>
+</body>
+</html>
