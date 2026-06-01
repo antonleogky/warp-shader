@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { usePanel } from "@/panel/PanelContext";
 import { FieldGroup } from "@/panel/components/fields/FieldGroup";
 import { ScrubField } from "@/panel/components/fields/ScrubField";
+import { StepperField } from "@/panel/components/fields/StepperField";
 import { ColorPopoverField } from "@/panel/components/fields/ColorPopoverField";
 import { FieldLabel } from "@/panel/components/fields/FieldLabel";
 import { MAX_BEAM_COLORS, clamp, normalizeHex } from "@/panel/lib/color";
@@ -65,12 +66,12 @@ export function ColorSection({ sectionId = "color" }) {
         title="Palette"
         hint="Which colors beams draw from."
       >
-        <ScrubField
+        <StepperField
           label="Active colors"
           hint={SETTING_HINTS.activeColors}
           min={1} max={MAX_BEAM_COLORS} step={1}
           value={count}
-          onChange={(v) => { params.beamColorCount = v; notifyChange(); }}
+          onChange={(v) => { params.beamColorCount = v; }}
         />
         <div className={PANEL_SETTING_ROW}>
           <div className="flex w-full gap-2">
