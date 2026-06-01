@@ -49,7 +49,7 @@ export function FieldGroup({
     <div className={cn("border-b border-border/70 py-2.5 last:border-b-0", className)}>
       <div className="mb-2 flex items-center justify-between gap-2.5">
         <div className="min-w-0 flex-1">
-          {heading ? <p className="type-overline text-foreground">{heading}</p> : null}
+          {heading ? <p className="type-overline !text-foreground">{heading}</p> : null}
           {subtitle ? (
             <p className="type-caption mt-0.5 text-muted-foreground">{subtitle}</p>
           ) : null}
