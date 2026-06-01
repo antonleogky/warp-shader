@@ -220,22 +220,16 @@
 
     <h2>Enter <span style="text-transform:none;font-weight:500;color:var(--muted)">— pill appears</span></h2>
     <div class="field">
-      <div class="field-head"><label>Enter from</label></div>
+      <div class="field-head"><label>Grow from</label></div>
       <div class="row2">
         <select class="mini" id="enterDir" style="flex:1">
-          <option value="center" selected>Center (grow)</option>
-          <option value="left">Left</option>
-          <option value="right">Right</option>
+          <option value="right" selected>Right end</option>
+          <option value="left">Left end</option>
+          <option value="center">Center</option>
           <option value="bottom">Bottom</option>
         </select>
       </div>
-    </div>
-    <div class="row2" id="enterGrowRow" style="margin-bottom:8px">
-      <label class="toggle"><input type="checkbox" id="enterGrow" checked /> grow width from 0</label>
-    </div>
-    <div class="field" id="enterDistRow" style="display:none">
-      <div class="field-head"><label>Slide distance</label><span class="val" id="vEnterDist">24</span></div>
-      <input type="range" id="enterDist" min="0" max="120" step="2" value="24" />
+      <div class="meta">New pill expands into the row and pushes neighbors aside (no overlap).</div>
     </div>
     <div class="field">
       <div class="field-head"><label>Duration</label><span class="val" id="vEnterDur">320</span></div>
@@ -271,19 +265,16 @@
 
     <h2>Exit <span style="text-transform:none;font-weight:500;color:var(--muted)">— pill leaves</span></h2>
     <div class="field">
-      <div class="field-head"><label>Exit to</label></div>
+      <div class="field-head"><label>Shrink toward</label></div>
       <div class="row2">
         <select class="mini" id="exitDir" style="flex:1">
-          <option value="center" selected>Center (shrink)</option>
-          <option value="left">Left</option>
-          <option value="right">Right</option>
+          <option value="right" selected>Right end</option>
+          <option value="left">Left end</option>
+          <option value="center">Center</option>
           <option value="bottom">Bottom</option>
         </select>
       </div>
-    </div>
-    <div class="field" id="exitDistRow" style="display:none">
-      <div class="field-head"><label>Slide distance</label><span class="val" id="vExitDist">24</span></div>
-      <input type="range" id="exitDist" min="0" max="120" step="2" value="24" />
+      <div class="meta">Leaving pill collapses its width; remaining pills fill the gap.</div>
     </div>
     <div class="field">
       <div class="field-head"><label>Duration</label><span class="val" id="vExitDur">200</span></div>
@@ -348,24 +339,52 @@ let lastRAF = 0;
 
 const cfg = {
   stiff: 500, damp: 38, mass: 0.8,
-  enterDir: "center", enterDist: 24, enterGrow: true,
-  enterDur: 320, enterDelay: 0,
+  enterDir: "right", enterDur: 320, enterDelay: 0,
   enterScale: 0.5, enterOpacity: 0, enterBlur: 4,
   enterBez: [0.2, 0, 0, 1],
-  exitDir: "center", exitDist: 24,
+  exitDir: "right",
   exitDur: 200, exitScale: 0.5, exitOpacity: 0, exitBlur: 4,
   exitBez: [0.4, 0, 1, 1],
   gap: 8,
 };
 
-// Map a direction → unit translate vector (px multiplied by distance)
-function dirVec(dir) {
+// Where the animating pill sits in the row, and the origin it grows from.
+function transformOrigin(dir) {
   switch (dir) {
-    case "left":   return { x: -1, y: 0 };
-    case "right":  return { x: 1, y: 0 };
-    case "bottom": return { x: 0, y: 1 };
-    default:       return { x: 0, y: 0 }; // center
+    case "left":   return "left center";
+    case "right":  return "right center";
+    case "bottom": return "center bottom";
+    default:       return "center center";
   }
+}
+// Insertion index of the animating pill within a row of `n` other pills.
+function insertIndex(dir, n) {
+  switch (dir) {
+    case "left":   return 0;
+    case "center": return Math.floor(n / 2);
+    default:       return n; // right / bottom → end
+  }
+}
+
+// Lay pills out left→right by weight. Each pill occupies width
+// proportional to its weight; gaps scale with the smaller neighbor weight
+// so an appearing/disappearing pill opens/closes its gap smoothly.
+// Positions are sequential → boxes never overlap.
+function layoutWeighted(weights, W, g) {
+  const n = weights.length;
+  const w = weights.map((x) => Math.max(0, x));
+  let gapsTotal = 0;
+  for (let i = 0; i < n - 1; i++) gapsTotal += g * Math.min(w[i], w[i + 1]);
+  const sum = w.reduce((a, b) => a + b, 0);
+  const unit = sum > 0 ? (W - gapsTotal) / sum : 0;
+  const out = [];
+  let cursor = 0;
+  for (let i = 0; i < n; i++) {
+    const wi = unit * w[i];
+    out.push({ x: cursor, w: wi });
+    if (i < n - 1) cursor += wi + g * Math.min(w[i], w[i + 1]);
+  }
+  return out;
 }
 
 /* ──────────────────────────────────────────────────────────
@@ -425,95 +444,99 @@ function springProgress(stiffness, damping, mass) {
 }
 
 /* ──────────────────────────────────────────────────────────
-   Layout: equal-width pills sharing the stage
+   Layout: equal-width pills sharing the stage (idle / settled)
 ─────────────────────────────────────────────────────────── */
 function layoutFor(n) {
-  const W = STAGE_W();
-  const g = cfg.gap;
-  const w = (W - g * (n - 1)) / n;
-  const out = [];
-  for (let i = 0; i < n; i++) out.push({ x: i * (w + g), w });
-  return out;
+  return layoutWeighted(new Array(n).fill(1), STAGE_W(), cfg.gap);
 }
 
 /* ──────────────────────────────────────────────────────────
    Build the morph timeline (deterministic frame buffer)
+
+   Width-driven reflow: every pill (including the entering / exiting
+   one) has an animated weight, and the row is laid out sequentially
+   from those weights each frame. The entering pill grows its weight
+   0→1 to open space; the exiting pill shrinks 1→0 to release it.
+   Because positions come from a sequential layout, boxes never overlap.
 ─────────────────────────────────────────────────────────── */
 function buildTimeline(prevCount, newCount) {
   const layoutP = springProgress(cfg.stiff, cfg.damp, cfg.mass);
   const settle = layoutP.length;
   document.getElementById("settleMs").textContent = settle;
 
-  const enterEnd = cfg.enterDelay + cfg.enterDur;
-  const exitEnd = cfg.exitDur;
-  const T = Math.max(settle, enterEnd, exitEnd, 1);
-
-  const prevL = layoutFor(prevCount);
-  const newL = layoutFor(newCount);
-  const cont = Math.min(prevCount, newCount);
+  const adding = newCount > prevCount;
+  const T = Math.max(settle, adding ? cfg.enterDelay + cfg.enterDur : cfg.exitDur, 1);
+  const W = STAGE_W();
+  const g = cfg.gap;
   const enterEase = cubicBezier(...cfg.enterBez);
   const exitEase = cubicBezier(...cfg.exitBez);
-  const enterCenter = cfg.enterDir === "center";
-  const exitCenter = cfg.exitDir === "center";
-  const enterV = dirVec(cfg.enterDir);
-  const exitV = dirVec(cfg.exitDir);
+  const dir = adding ? cfg.enterDir : cfg.exitDir;
+  const origin = transformOrigin(dir);
+
+  // Ordered slot list (left→right). The animating pill is inserted at
+  // the position implied by the chosen direction.
+  let slots;
+  if (adding) {
+    const existing = [];
+    for (let i = 0; i < prevCount; i++)
+      existing.push({ key: "c" + i, color: PALETTE[i % PALETTE.length], kind: "cont" });
+    const entering = {
+      key: "c" + (newCount - 1),
+      color: PALETTE[(newCount - 1) % PALETTE.length],
+      kind: "enter",
+    };
+    const at = insertIndex(dir, existing.length);
+    slots = existing.slice(0, at).concat([entering], existing.slice(at));
+  } else {
+    const surviving = [];
+    for (let i = 0; i < newCount; i++)
+      surviving.push({ key: "c" + i, color: PALETTE[i % PALETTE.length], kind: "cont" });
+    const exiting = {
+      key: "x" + (prevCount - 1),
+      color: PALETTE[(prevCount - 1) % PALETTE.length],
+      kind: "exit",
+    };
+    const at = Math.min(insertIndex(dir, surviving.length), surviving.length);
+    slots = surviving.slice(0, at).concat([exiting], surviving.slice(at));
+  }
 
   const frames = [];
   for (let t = 0; t <= T; t++) {
-    const pl = t >= settle ? 1 : layoutP[t];
-    const arr = [];
+    const pl = t >= settle ? 1 : layoutP[t];          // spring 0→1 (overshoots)
+    const plc = clamp(pl, 0, 1);
+    const te = clamp((t - cfg.enterDelay) / cfg.enterDur, 0, 1);
+    const e = enterEase(te);
+    const tx = clamp(t / cfg.exitDur, 0, 1);
+    const ex = exitEase(tx);
 
-    // continuing + entering pills (new layout)
-    for (let i = 0; i < newCount; i++) {
-      const tgt = newL[i];
-      if (i < cont) {
-        const fr = prevL[i];
-        arr.push({
-          key: "c" + i, color: PALETTE[i % PALETTE.length],
-          x: lerp(fr.x, tgt.x, pl), w: lerp(fr.w, tgt.w, pl),
-          dx: 0, dy: 0, scale: 1, opacity: 1, blur: 0,
-        });
-      } else {
-        // entering pill
-        const te = clamp((t - cfg.enterDelay) / cfg.enterDur, 0, 1);
-        const e = enterEase(te);
-        // Center grows width from 0 at its midpoint; directional keeps full
-        // width and slides in from the chosen side via a translate offset.
-        const startW = enterCenter && cfg.enterGrow ? 0 : tgt.w;
-        const startX = enterCenter && cfg.enterGrow ? tgt.x + tgt.w / 2 : tgt.x;
-        const off = (1 - e) * cfg.enterDist;
-        arr.push({
-          key: "c" + i, color: PALETTE[i % PALETTE.length],
-          x: lerp(startX, tgt.x, pl), w: lerp(startW, tgt.w, pl),
-          dx: enterV.x * off, dy: enterV.y * off,
-          scale: lerp(cfg.enterScale, 1, e),
-          opacity: lerp(cfg.enterOpacity, 1, e),
-          blur: lerp(cfg.enterBlur, 0, e),
-        });
+    // Weights drive the reflow (spring-timed); transforms are an overlay.
+    const weights = slots.map((s) =>
+      s.kind === "enter" ? Math.max(0, pl) : s.kind === "exit" ? 1 - plc : 1
+    );
+    const pos = layoutWeighted(weights, W, g);
+
+    const arr = slots.map((s, i) => {
+      let scale = 1, opacity = 1, blur = 0;
+      if (s.kind === "enter") {
+        scale = lerp(cfg.enterScale, 1, e);
+        opacity = lerp(cfg.enterOpacity, 1, e);
+        blur = lerp(cfg.enterBlur, 0, e);
+      } else if (s.kind === "exit") {
+        scale = lerp(1, cfg.exitScale, ex);
+        opacity = lerp(1, cfg.exitOpacity, ex);
+        blur = lerp(0, cfg.exitBlur, ex);
       }
-    }
-
-    // exiting pills (frozen at their old slot, popLayout-style)
-    for (let i = newCount; i < prevCount; i++) {
-      const last = prevL[i];
-      const tx = clamp(t / cfg.exitDur, 0, 1);
-      const e = exitEase(tx);
-      const off = e * cfg.exitDist;
-      arr.push({
-        key: "x" + i, color: PALETTE[i % PALETTE.length],
-        x: last.x, w: last.w,
-        dx: exitV.x * off, dy: exitV.y * off,
-        scale: lerp(1, cfg.exitScale, e),
-        opacity: lerp(1, cfg.exitOpacity, e),
-        blur: lerp(0, cfg.exitBlur, e),
-        exiting: true,
-      });
-    }
-
+      return {
+        key: s.key, color: s.color,
+        x: pos[i].x, w: pos[i].w,
+        scale, opacity, blur,
+        origin: s.kind === "cont" ? "center center" : origin,
+      };
+    });
     frames.push(arr);
   }
 
-  return { frames, T, phase: newCount > prevCount ? "enter" : "exit" };
+  return { frames, T, phase: adding ? "enter" : "exit" };
 }
 
 /* ──────────────────────────────────────────────────────────
@@ -525,7 +548,7 @@ function renderIdle() {
   const L = layoutFor(count);
   drawPills(L.map((p, i) => ({
     key: "c" + i, color: PALETTE[i % PALETTE.length],
-    x: p.x, w: p.w, dx: 0, dy: 0, scale: 1, opacity: 1, blur: 0,
+    x: p.x, w: p.w, scale: 1, opacity: 1, blur: 0, origin: "center center",
   })));
 }
 
@@ -550,7 +573,8 @@ function drawPills(pills) {
     el.style.width = Math.max(0, p.w) + "px";
     el.style.background = p.color;
     el.style.opacity = p.opacity;
-    el.style.transform = `translate(${p.dx || 0}px, ${p.dy || 0}px) scale(${p.scale})`;
+    el.style.transformOrigin = p.origin || "center center";
+    el.style.transform = `scale(${p.scale})`;
     el.style.filter = p.blur > 0.01 ? `blur(${p.blur}px)` : "none";
     seen.add(p.key);
   });
@@ -670,38 +694,23 @@ function bindSlider(id, key, label, fmt) {
 bindSlider("stiff", "stiff", "vStiff");
 bindSlider("damp", "damp", "vDamp");
 bindSlider("mass", "mass", "vMass", v => v.toFixed(2));
-bindSlider("enterDist", "enterDist", "vEnterDist");
 bindSlider("enterDur", "enterDur", "vEnterDur");
 bindSlider("enterDelay", "enterDelay", "vEnterDelay");
 bindSlider("enterScale", "enterScale", "vEnterScale", v => v.toFixed(2));
 bindSlider("enterOpacity", "enterOpacity", "vEnterOpacity", v => v.toFixed(2));
 bindSlider("enterBlur", "enterBlur", "vEnterBlur", v => v.toFixed(1));
-bindSlider("exitDist", "exitDist", "vExitDist");
 bindSlider("exitDur", "exitDur", "vExitDur");
 bindSlider("exitScale", "exitScale", "vExitScale", v => v.toFixed(2));
 bindSlider("exitOpacity", "exitOpacity", "vExitOpacity", v => v.toFixed(2));
 bindSlider("exitBlur", "exitBlur", "vExitBlur", v => v.toFixed(1));
 bindSlider("gap", "gap", "vGap");
 
-document.getElementById("enterGrow").onchange = (e) => {
-  cfg.enterGrow = e.target.checked; rebuildIfNeeded(); updateOutput();
-};
-
-// direction selects — center shows the grow toggle, directions show distance
-function refreshDirRows() {
-  const ec = cfg.enterDir === "center";
-  document.getElementById("enterGrowRow").style.display = ec ? "" : "none";
-  document.getElementById("enterDistRow").style.display = ec ? "none" : "";
-  const xc = cfg.exitDir === "center";
-  document.getElementById("exitDistRow").style.display = xc ? "none" : "";
-}
 document.getElementById("enterDir").onchange = (e) => {
-  cfg.enterDir = e.target.value; refreshDirRows(); rebuildIfNeeded(); updateOutput();
+  cfg.enterDir = e.target.value; rebuildIfNeeded(); updateOutput();
 };
 document.getElementById("exitDir").onchange = (e) => {
-  cfg.exitDir = e.target.value; refreshDirRows(); rebuildIfNeeded(); updateOutput();
+  cfg.exitDir = e.target.value; rebuildIfNeeded(); updateOutput();
 };
-refreshDirRows();
 
 // bezier inputs
 function bindBezier(gridId, key, curveId) {
@@ -780,29 +789,10 @@ function updateOutput() {
   const ed = (cfg.enterDur / 1000).toFixed(3);
   const edl = (cfg.enterDelay / 1000).toFixed(3);
 
-  // Directional offsets: enter starts offset FROM the chosen side (initial),
-  // exit moves TOWARD the chosen side (exit). Center uses no x/y.
-  const ev = dirVec(cfg.enterDir);
-  const xv = dirVec(cfg.exitDir);
-  const initOff = [];
-  if (ev.x) initOff.push(`x: ${ev.x * cfg.enterDist}`);
-  if (ev.y) initOff.push(`y: ${ev.y * cfg.enterDist}`);
-  const animReset = [];
-  if (ev.x) animReset.push("x: 0");
-  if (ev.y) animReset.push("y: 0");
-  const exitOff = [];
-  if (xv.x) exitOff.push(`x: ${xv.x * cfg.exitDist}`);
-  if (xv.y) exitOff.push(`y: ${xv.y * cfg.exitDist}`);
-
-  const initLine = `initial={{ ${initOff.concat([`opacity: ${+cfg.enterOpacity.toFixed(2)}`, `scale: ${+cfg.enterScale.toFixed(2)}`, `filter: "blur(${+cfg.enterBlur.toFixed(1)}px)"`]).join(", ")} }}`;
-  const animLine = `animate={{ ${animReset.concat([`opacity: 1`, `scale: 1`, `filter: "blur(0px)"`]).join(", ")} }}`;
-  const exitLine = `exit={{ ${exitOff.concat([`opacity: ${+cfg.exitOpacity.toFixed(2)}`, `scale: ${+cfg.exitScale.toFixed(2)}`, `filter: "blur(${+cfg.exitBlur.toFixed(1)}px)"`]).join(", ")} }}`;
-
-  // Per-property enter transition (x/y included only when directional)
-  const props = ["opacity", "scale", "filter"];
-  if (ev.x) props.unshift("x");
-  if (ev.y && !ev.x) props.unshift("y");
-  const transLines = props
+  // Width-driven reflow: the `layout` prop animates each pill's box, so the
+  // entering pill opens space and the exiting one releases it — no overlap,
+  // no translate. Direction maps to transform-origin (the grow/shrink anchor).
+  const transLines = ["opacity", "scale", "filter"]
     .map(p => `    ${(p + ":").padEnd(8)} { duration: ${ed}, delay: ${edl}, ease: ${b(cfg.enterBez)} },`)
     .join("\n");
 
@@ -818,9 +808,10 @@ function updateOutput() {
   key={i}
   layout
   className="min-w-0 flex-1"
-  ${initLine}
-  ${animLine}
-  ${exitLine}
+  style={{ transformOrigin: "${transformOrigin(cfg.enterDir)}" }}
+  initial={{ opacity: ${+cfg.enterOpacity.toFixed(2)}, scale: ${+cfg.enterScale.toFixed(2)}, filter: "blur(${+cfg.enterBlur.toFixed(1)}px)" }}
+  animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+  exit={{ opacity: ${+cfg.exitOpacity.toFixed(2)}, scale: ${+cfg.exitScale.toFixed(2)}, filter: "blur(${+cfg.exitBlur.toFixed(1)}px)" }}
   transition={{
     layout: SPRING,
 ${transLines}
@@ -829,9 +820,9 @@ ${transLines}
   // exitTransition={{ duration: ${(cfg.exitDur / 1000).toFixed(3)}, ease: ${b(cfg.exitBez)} }}
 />
 
-/* enter from: ${cfg.enterDir}${cfg.enterDir === "center" ? " (grow-width-from-0: " + cfg.enterGrow + ")" : " (" + cfg.enterDist + "px)"}
-   exit to:    ${cfg.exitDir}${cfg.exitDir === "center" ? "" : " (" + cfg.exitDist + "px)"}
-   gap: ${cfg.gap}px */`;
+/* Width-driven reflow (no overlap). The flex-1 box is animated by \`layout\`;
+   neighbors are pushed/pulled via the spring as it resizes.
+   enter grow-from: ${cfg.enterDir}  ·  exit shrink-toward: ${cfg.exitDir}  ·  gap: ${cfg.gap}px */`;
   document.getElementById("output").value = txt;
 }
 
