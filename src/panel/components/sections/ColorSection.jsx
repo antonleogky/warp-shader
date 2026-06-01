@@ -14,13 +14,21 @@ import { cn } from "@/panel/lib/utils";
 /* ── Beam-color morph (tuned in tools/color-morph-tuner.html) ──────────────
    Width-driven reflow: each pill's flexGrow animates 0↔1, so CSS redistributes
    sibling widths every frame and nothing overlaps. Duration scales with the
-   active-color count so perceived speed stays consistent (bigger size change
-   when few colors → longer; smaller change when many → shorter). */
-const LAYOUT_SPRING_DUR = 0.514; // seconds, at full scale
-const LAYOUT_SPRING_BOUNCE = 0.216;
+   active-color count so perceived speed stays consistent.
+
+   Shape safety: a pill kept in-flow must collapse its WIDTH to release space,
+   but a horizontal pill turns into a vertical capsule once width < height.
+   So the phases are sequenced — the pill is only ever VISIBLE at full width:
+     · exit:  fade out (full width) → THEN collapse the now-invisible space
+     · enter: open the space (invisible) → THEN fade in at full width
+   The width change always happens while opacity is 0, so the shape never
+   visibly distorts. */
+const WIDTH_DUR = 0.34;  // space open / close
+const FADE_DUR = 0.16;   // opacity in / out
 const DUR_MIN = 0.7;
 const EASE_OUT = [0.2, 0, 0, 1];
 const EASE_IN = [0.4, 0, 1, 1];
+const EASE_MOVE = [0.4, 0, 0.2, 1];
 
 function morphScale(count) {
   const n = Math.max(1, Math.min(count, MAX_BEAM_COLORS));
@@ -41,19 +49,23 @@ export function ColorSection({ sectionId = "color" }) {
 
   const f = morphScale(count);
   // Memoised so the panel's re-renders don't hand Framer new transition
-  // objects mid-animation, which would stutter the spring.
+  // objects mid-animation.
   const { enterTransition, exitTransition } = useMemo(() => {
-    const grow = { type: "spring", duration: LAYOUT_SPRING_DUR * f, bounce: LAYOUT_SPRING_BOUNCE };
+    const wd = WIDTH_DUR * f;
+    const fd = FADE_DUR * f;
+    const space = { duration: wd, ease: EASE_MOVE };
     return {
+      // ENTER: open space first, fade in once full width (fade delayed).
       enterTransition: {
-        flexGrow: grow,
-        marginLeft: grow,
-        opacity: { duration: 0.18 * f, ease: EASE_OUT },
+        flexGrow: space,
+        marginLeft: space,
+        opacity: { duration: fd, ease: EASE_OUT, delay: wd * 0.55 },
       },
+      // EXIT: fade out at full width first, then collapse space (collapse delayed).
       exitTransition: {
-        flexGrow: grow,
-        marginLeft: grow,
-        opacity: { duration: 0.14 * f, ease: EASE_IN },
+        flexGrow: { duration: wd, ease: EASE_MOVE, delay: fd * 0.7 },
+        marginLeft: { duration: wd, ease: EASE_MOVE, delay: fd * 0.7 },
+        opacity: { duration: fd, ease: EASE_IN },
       },
     };
   }, [f]);
