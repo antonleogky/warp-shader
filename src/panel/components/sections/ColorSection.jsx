@@ -12,23 +12,20 @@ import { PANEL_SETTING_ROW } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
 
 /* ── Beam-color morph (tuned in tools/color-morph-tuner.html) ──────────────
-   Width-driven reflow: each pill's flexGrow animates 0↔1, so CSS redistributes
-   sibling widths every frame and nothing overlaps. Duration scales with the
-   active-color count so perceived speed stays consistent.
-
-   Shape safety: a pill kept in-flow must collapse its WIDTH to release space,
-   but a horizontal pill turns into a vertical capsule once width < height.
-   So the phases are sequenced — the pill is only ever VISIBLE at full width:
-     · exit:  fade out (full width) → THEN collapse the now-invisible space
-     · enter: open the space (invisible) → THEN fade in at full width
-   The width change always happens while opacity is 0, so the shape never
-   visibly distorts. */
-const WIDTH_DUR = 0.34;  // space open / close
-const FADE_DUR = 0.16;   // opacity in / out
+   Two layers so the crafted visual is never distorted by the space collapse:
+     · OUTER wrapper owns the in-flow space (flexGrow + marginLeft) so pills
+       push/pull each other and never overlap. On exit its collapse is delayed
+       until the visual has faded, so the pill is full width while visible.
+     · INNER wrapper runs the tuned visual exactly as authored — opacity,
+       scale and blur with the spring/eases from the tuner.
+   Durations scale with the active-color count (morphScale). */
+const LAYOUT_SPRING_DUR = 0.514;
+const LAYOUT_SPRING_BOUNCE = 0.216;
+const VIS_DUR = 0.32;       // enter opacity/scale/filter
+const VIS_EXIT_DUR = 0.20;  // exit opacity/scale/filter
 const DUR_MIN = 0.7;
 const EASE_OUT = [0.2, 0, 0, 1];
 const EASE_IN = [0.4, 0, 1, 1];
-const EASE_MOVE = [0.4, 0, 0.2, 1];
 
 function morphScale(count) {
   const n = Math.max(1, Math.min(count, MAX_BEAM_COLORS));
@@ -50,22 +47,31 @@ export function ColorSection({ sectionId = "color" }) {
   const f = morphScale(count);
   // Memoised so the panel's re-renders don't hand Framer new transition
   // objects mid-animation.
-  const { enterTransition, exitTransition } = useMemo(() => {
-    const wd = WIDTH_DUR * f;
-    const fd = FADE_DUR * f;
-    const space = { duration: wd, ease: EASE_MOVE };
+  const { spaceEnter, spaceExit, visEnter, visExit } = useMemo(() => {
+    const layoutSpring = {
+      type: "spring",
+      duration: LAYOUT_SPRING_DUR * f,
+      bounce: LAYOUT_SPRING_BOUNCE,
+    };
+    const vd = VIS_DUR * f;
+    const xd = VIS_EXIT_DUR * f;
     return {
-      // ENTER: open space first, fade in once full width (fade delayed).
-      enterTransition: {
-        flexGrow: space,
-        marginLeft: space,
-        opacity: { duration: fd, ease: EASE_OUT, delay: wd * 0.55 },
+      spaceEnter: { flexGrow: layoutSpring, marginLeft: layoutSpring },
+      // Delay the collapse until the visual has faded → pill stays full width
+      // while visible, so its shape never distorts.
+      spaceExit: {
+        flexGrow: { ...layoutSpring, delay: xd },
+        marginLeft: { ...layoutSpring, delay: xd },
       },
-      // EXIT: fade out at full width first, then collapse space (collapse delayed).
-      exitTransition: {
-        flexGrow: { duration: wd, ease: EASE_MOVE, delay: fd * 0.7 },
-        marginLeft: { duration: wd, ease: EASE_MOVE, delay: fd * 0.7 },
-        opacity: { duration: fd, ease: EASE_IN },
+      visEnter: {
+        opacity: { duration: vd, ease: EASE_OUT },
+        scale: { duration: vd, ease: EASE_OUT },
+        filter: { duration: vd, ease: EASE_OUT },
+      },
+      visExit: {
+        opacity: { duration: xd, ease: EASE_IN },
+        scale: { duration: xd, ease: EASE_IN },
+        filter: { duration: xd, ease: EASE_IN },
       },
     };
   }, [f]);
@@ -100,19 +106,29 @@ export function ColorSection({ sectionId = "color" }) {
                   key={i}
                   className="min-w-0 overflow-hidden"
                   style={{ flexBasis: 0 }}
-                  initial={{ flexGrow: 0, marginLeft: 0, opacity: 0 }}
-                  animate={{ flexGrow: 1, marginLeft: i === 0 ? 0 : 8, opacity: 1 }}
-                  exit={{ flexGrow: 0, marginLeft: 0, opacity: 0, transition: exitTransition }}
-                  transition={enterTransition}
+                  initial={{ flexGrow: 0, marginLeft: 0 }}
+                  animate={{ flexGrow: 1, marginLeft: i === 0 ? 0 : 8 }}
+                  exit={{ flexGrow: 0, marginLeft: 0, transition: spaceExit }}
+                  transition={spaceEnter}
                 >
-                  <ColorPopoverField
-                    pill
-                    color={
-                      normalizeHex(params.beamColors?.[i] ?? "#ffffff") ??
-                      "#ffffff"
-                    }
-                    onColorChange={(hex) => setBeamColor(i, hex)}
-                  />
+                  {/* Tuned visual — exact values from the color-morph tuner */}
+                  <motion.div
+                    className="w-full"
+                    style={{ transformOrigin: "right center" }}
+                    initial={{ opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
+                    animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, scale: 0.8, filter: "blur(6px)", transition: visExit }}
+                    transition={visEnter}
+                  >
+                    <ColorPopoverField
+                      pill
+                      color={
+                        normalizeHex(params.beamColors?.[i] ?? "#ffffff") ??
+                        "#ffffff"
+                      }
+                      onColorChange={(hex) => setBeamColor(i, hex)}
+                    />
+                  </motion.div>
                 </motion.div>
               ))}
             </AnimatePresence>
