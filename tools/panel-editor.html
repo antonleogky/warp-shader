@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Panel Style Editor</title>
+<style>
+/* ─────────────────────────────────────────────────────────────────────────
+   DESIGN TOKENS  (all tunable — JS updates these on :root)
+───────────────────────────────────────────────────────────────────────── */
+:root {
+  /* Colors */
+  --c-bg:              #ffffff;
+  --c-fg:              #111111;
+  --c-muted:           #f5f5f5;
+  --c-muted-fg:        #888888;
+  --c-border:          #e8e8e8;
+  --c-segment-bg:      #ebebeb;
+  --c-scrub-bg:        #ebebeb;
+  --c-scrub-fill:      #111111;
+  --c-accent:          #111111;
+  --c-accent-fg:       #ffffff;
+
+  /* Typography */
+  --t-display-size:    20px;
+  --t-display-weight:  700;
+  --t-overline-size:   10px;
+  --t-overline-weight: 700;
+  --t-overline-ls:     0.08em;
+  --t-label-size:      13px;
+  --t-label-weight:    500;
+  --t-caption-size:    11.5px;
+  --t-caption-weight:  400;
+  --t-mono-size:       11px;
+
+  /* Heights */
+  --h-segment:         40px;
+  --h-scrub:           32px;
+  --h-btn:             40px;
+  --h-btn-sm:          36px;
+  --h-color:           36px;
+
+  /* Radii */
+  --r-pill:            999px;
+  --r-control:         12px;
+  --r-panel:           16px;
+  --r-tooltip:         12px;
+
+  /* Spacing */
+  --s-field-gap:       10px;
+  --s-section-gap:     20px;
+  --s-panel-px:        20px;
+
+  /* Shadows */
+  --sh-pill:           0 1px 3px rgba(0,0,0,0.10);
+  --sh-panel:          0 8px 32px rgba(0,0,0,0.12);
+
+  /* Motion */
+  --m-fast:            150ms;
+  --m-normal:          200ms;
+  --m-ease-out:        cubic-bezier(0.2, 0, 0, 1);
+
+  /* Internal layout */
+  --tool-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --tool-mono: ui-monospace, "Geist Mono", monospace;
+  --tool-border: #e0e0e0;
+  --tool-surface: #ffffff;
+  --tool-bg: #f0f0f0;
+  --tool-text: #111;
+  --tool-dim: #888;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--tool-font);
+  background: var(--tool-bg);
+  color: var(--tool-text);
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  grid-template-rows: 48px 1fr;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+header {
+  grid-column: 1/-1;
+  background: var(--tool-surface);
+  border-bottom: 1px solid var(--tool-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+header h1 { font-size: 14px; font-weight: 600; }
+header p  { font-size: 12px; color: var(--tool-dim); }
+.header-actions { display: flex; gap: 8px; }
+
+.copy-btn {
+  padding: 6px 14px;
+  background: var(--tool-text);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--tool-font);
+}
+.copy-btn:hover { opacity: 0.8; }
+.copy-btn.secondary {
+  background: none;
+  color: var(--tool-text);
+  border: 1px solid var(--tool-border);
+}
+
+/* ── Preview ─────────────────────────────────────────────────────────────── */
+.preview {
+  background: var(--tool-bg);
+  overflow-y: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 24px;
+}
+
+/* ── Fake Panel ─────────────────────────────────────────────────────────── */
+.fake-panel {
+  width: 380px;
+  background: var(--c-bg);
+  border-radius: var(--r-panel);
+  box-shadow: var(--sh-panel);
+  border: 1px solid var(--c-border);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--tool-font);
+}
+
+/* Panel header */
+.panel-header {
+  padding: 20px var(--s-panel-px) 12px;
+  border-bottom: 1px solid var(--c-border);
+}
+.panel-title {
+  font-size: var(--t-display-size);
+  font-weight: var(--t-display-weight);
+  color: var(--c-fg);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+/* Segment nav */
+.panel-nav {
+  padding: 10px var(--s-panel-px);
+  border-bottom: 1px solid var(--c-border);
+}
+.seg-track {
+  display: flex;
+  height: var(--h-segment);
+  background: var(--c-segment-bg);
+  border-radius: var(--r-pill);
+  padding: 4px;
+  gap: 2px;
+  position: relative;
+}
+.seg-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  background: var(--c-bg);
+  border-radius: var(--r-pill);
+  box-shadow: var(--sh-pill);
+  transition: left var(--m-normal) var(--m-ease-out), width var(--m-normal) var(--m-ease-out);
+  pointer-events: none;
+}
+.seg-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--t-label-size);
+  font-weight: var(--t-label-weight);
+  color: var(--c-muted-fg);
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  transition: color var(--m-fast) var(--m-ease-out);
+  user-select: none;
+}
+.seg-tab.active { color: var(--c-fg); }
+
+/* Panel body */
+.panel-body {
+  flex: 1;
+  padding: var(--s-section-gap) var(--s-panel-px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-section-gap);
+  overflow-y: auto;
+  max-height: 480px;
+}
+
+/* Field group */
+.fg-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.fg-title {
+  font-size: var(--t-overline-size);
+  font-weight: var(--t-overline-weight);
+  letter-spacing: var(--t-overline-ls);
+  text-transform: uppercase;
+  color: var(--c-fg);
+}
+.fg-hint {
+  font-size: var(--t-caption-size);
+  font-weight: var(--t-caption-weight);
+  color: var(--c-muted-fg);
+}
+.fg-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-field-gap);
+}
+
+/* Field row (label + scrub) */
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.field-label {
+  flex: 1;
+  font-size: var(--t-label-size);
+  font-weight: var(--t-label-weight);
+  color: var(--c-fg);
+  white-space: nowrap;
+}
+
+/* Scrub field */
+.scrub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--h-scrub);
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  background: var(--c-scrub-bg);
+  width: 160px;
+  flex-shrink: 0;
+  cursor: ew-resize;
+  overflow: hidden;
+  position: relative;
+  transition: transform var(--m-fast) var(--m-ease-out);
+}
+.scrub:active { transform: scale(0.99); }
+.scrub::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--fill, 40%);
+  background: var(--c-scrub-fill);
+}
+.scrub-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  color: white;
+  mix-blend-mode: difference;
+}
+.scrub-label { font-size: var(--t-label-size); font-weight: var(--t-label-weight); }
+.scrub-val   { font-family: var(--tool-mono); font-size: var(--t-mono-size); opacity: 0.5; }
+
+/* Color field row */
+.color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.color-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--h-color);
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--c-border);
+  background: transparent;
+  font-family: var(--tool-mono);
+  font-size: var(--t-mono-size);
+  color: var(--c-fg);
+  cursor: default;
+}
+.swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Buttons */
+.btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fake-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--h-btn);
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  background: var(--c-accent);
+  color: var(--c-accent-fg);
+  font-size: var(--t-label-size);
+  font-weight: 600;
+  cursor: default;
+  border: none;
+  transition: transform var(--m-fast) var(--m-ease-out), opacity var(--m-fast) var(--m-ease-out);
+}
+.fake-btn:active { transform: scale(0.96); }
+.fake-btn.outline {
+  background: transparent;
+  color: var(--c-fg);
+  border: 1px solid var(--c-border);
+  height: var(--h-btn-sm);
+}
+.fake-btn.ghost {
+  background: transparent;
+  color: var(--c-muted-fg);
+  border: none;
+  height: var(--h-btn-sm);
+}
+
+/* Divider */
+.panel-divider {
+  height: 1px;
+  background: var(--c-border);
+  margin: 4px 0;
+}
+
+/* Footer */
+.panel-footer {
+  padding: 14px var(--s-panel-px);
+  border-top: 1px solid var(--c-border);
+}
+.overline {
+  font-size: var(--t-overline-size);
+  font-weight: var(--t-overline-weight);
+  letter-spacing: var(--t-overline-ls);
+  text-transform: uppercase;
+  color: var(--c-fg);
+  margin-bottom: 10px;
+}
+.caption { font-size: var(--t-caption-size); font-weight: var(--t-caption-weight); color: var(--c-muted-fg); }
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 99px;
+  border: 1px solid var(--c-border);
+  background: var(--c-muted);
+  font-family: var(--tool-mono);
+  font-size: var(--t-mono-size);
+  color: var(--c-muted-fg);
+}
+
+/* ── Controls Sidebar ───────────────────────────────────────────────────── */
+.controls {
+  background: var(--tool-surface);
+  border-left: 1px solid var(--tool-border);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+}
+
+/* Tab bar */
+.tab-bar {
+  display: flex;
+  border-bottom: 1px solid var(--tool-border);
+  background: var(--tool-bg);
+}
+.tab-btn {
+  flex: 1;
+  padding: 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  color: var(--tool-dim);
+  border: none;
+  background: none;
+  border-bottom: 2px solid transparent;
+  transition: color 120ms, border-color 120ms;
+  font-family: var(--tool-font);
+}
+.tab-btn.active { color: var(--tool-text); border-bottom-color: var(--tool-text); background: var(--tool-surface); }
+
+/* Panels */
+.tab-panels { overflow-y: auto; }
+.tab-panel { display: none; padding: 16px; }
+.tab-panel.active { display: block; }
+
+.ctrl-section { margin-bottom: 16px; }
+.ctrl-section-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--tool-dim);
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--tool-border);
+}
+
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.ctrl-row label {
+  font-size: 11.5px;
+  font-weight: 500;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--tool-text);
+}
+.ctrl-row .unit { font-size: 10px; color: var(--tool-dim); width: 20px; text-align: right; flex-shrink: 0; }
+.ctrl-row .val  { font-family: var(--tool-mono); font-size: 10px; color: var(--tool-dim); width: 28px; text-align: right; flex-shrink: 0; }
+
+input[type="range"] {
+  -webkit-appearance: none;
+  width: 90px;
+  height: 3px;
+  border-radius: 2px;
+  background: #ddd;
+  outline: none;
+  flex-shrink: 0;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: #111;
+  cursor: pointer;
+}
+input[type="color"] {
+  width: 28px; height: 22px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 1px;
+  cursor: pointer;
+  background: none;
+  flex-shrink: 0;
+}
+input[type="text"] {
+  width: 72px;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-family: var(--tool-mono);
+  font-size: 10px;
+  color: var(--tool-text);
+  background: #f8f8f8;
+  flex-shrink: 0;
+}
+
+/* Weight select */
+select {
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  padding: 2px 4px;
+  font-size: 10.5px;
+  background: #f8f8f8;
+  cursor: pointer;
+  flex-shrink: 0;
+  width: 80px;
+}
+
+/* ── Output ─────────────────────────────────────────────────────────────── */
+.output-section {
+  border-top: 1px solid var(--tool-border);
+  padding: 12px 16px;
+  background: var(--tool-surface);
+}
+.output-box {
+  background: #f0f0f0;
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-family: var(--tool-mono);
+  font-size: 10px;
+  line-height: 1.65;
+  color: #333;
+  white-space: pre;
+  overflow-x: auto;
+  max-height: 130px;
+  overflow-y: auto;
+}
+.output-actions { display: flex; gap: 6px; margin-top: 8px; }
+.output-actions .copy-btn { flex: 1; padding: 6px; font-size: 11.5px; border-radius: 7px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Panel Style Editor</h1>
+    <p>Live preview · tune everything · copy CSS</p>
+  </div>
+  <div class="header-actions">
+    <button class="copy-btn secondary" onclick="resetAll()">Reset</button>
+    <button class="copy-btn" onclick="copyAll()">Copy all CSS</button>
+  </div>
+</header>
+
+<!-- ── PREVIEW ── -->
+<main class="preview">
+  <div class="fake-panel">
+
+    <div class="panel-header">
+      <div class="panel-title">Warp Shader</div>
+    </div>
+
+    <div class="panel-nav">
+      <div class="seg-track" id="nav-seg">
+        <div class="seg-pill" id="nav-pill"></div>
+        <div class="seg-tab active" onclick="activateTab(this)">Bg</div>
+        <div class="seg-tab" onclick="activateTab(this)">Color</div>
+        <div class="seg-tab" onclick="activateTab(this)">Motion</div>
+        <div class="seg-tab" onclick="activateTab(this)">Shape</div>
+      </div>
+    </div>
+
+    <div class="panel-body">
+
+      <!-- Loop group -->
+      <div>
+        <div class="fg-title-row">
+          <span class="fg-title">Loop</span>
+          <span class="fg-hint">Timing and travel of streaks.</span>
+        </div>
+        <div class="fg-fields">
+          <div class="field-row">
+            <span class="field-label">Loop speed</span>
+            <div class="scrub" style="--fill:38%"><div class="scrub-inner"><span class="scrub-label">Loop speed</span><span class="scrub-val">0.80</span></div></div>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Repeat period</span>
+            <div class="scrub" style="--fill:52%"><div class="scrub-inner"><span class="scrub-label">Repeat period</span><span class="scrub-val">0.30</span></div></div>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Streak length</span>
+            <div class="scrub" style="--fill:20%"><div class="scrub-inner"><span class="scrub-label">Streak length</span><span class="scrub-val">0.08</span></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-divider"></div>
+
+      <!-- Color group -->
+      <div>
+        <div class="fg-title-row">
+          <span class="fg-title">Palette</span>
+          <span class="fg-hint">Which colors beams draw from.</span>
+        </div>
+        <div class="fg-fields">
+          <div class="color-row">
+            <span class="field-label">Fill</span>
+            <div class="color-trigger">
+              <div class="swatch" style="background:#4a90d9"></div>
+              <span>#4A90D9</span>
+            </div>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Opacity</span>
+            <div class="scrub" style="--fill:75%"><div class="scrub-inner"><span class="scrub-label">Opacity</span><span class="scrub-val">75</span></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-divider"></div>
+
+      <!-- Buttons -->
+      <div>
+        <div class="fg-title-row">
+          <span class="fg-title">Export</span>
+        </div>
+        <div class="btn-row">
+          <div class="fake-btn">Export GIF</div>
+          <div class="fake-btn outline">Replace</div>
+          <div class="fake-btn ghost">Remove</div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="panel-footer">
+      <div class="overline">Looks</div>
+      <div class="seg-track" style="margin-bottom:12px" id="looks-seg">
+        <div class="seg-pill" id="looks-pill"></div>
+        <div class="seg-tab active" onclick="activateTab(this)">Neon</div>
+        <div class="seg-tab" onclick="activateTab(this)">Pastel</div>
+        <div class="seg-tab" onclick="activateTab(this)">Ice</div>
+        <div class="seg-tab" onclick="activateTab(this)">Fire</div>
+        <div class="seg-tab" onclick="activateTab(this)">Mono</div>
+      </div>
+      <div class="caption">
+        <span class="kbd">R</span> record &nbsp;·&nbsp; <span class="kbd">S</span> save JSON
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- ── CONTROLS ── -->
+<aside class="controls">
+
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="showTab('colors')">🎨 Colors</button>
+    <button class="tab-btn" onclick="showTab('type')">Aa Type</button>
+    <button class="tab-btn" onclick="showTab('sizes')">⬜ Sizes</button>
+    <button class="tab-btn" onclick="showTab('motion')">✦ Motion</button>
+  </div>
+
+  <div class="tab-panels">
+
+    <!-- ── COLORS ── -->
+    <div class="tab-panel active" id="tab-colors">
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Base</div>
+        <div class="ctrl-row"><label>Background</label>
+          <input type="color" data-var="--c-bg" value="#ffffff">
+          <input type="text" data-var="--c-bg" value="#ffffff">
+        </div>
+        <div class="ctrl-row"><label>Foreground</label>
+          <input type="color" data-var="--c-fg" value="#111111">
+          <input type="text" data-var="--c-fg" value="#111111">
+        </div>
+        <div class="ctrl-row"><label>Muted bg</label>
+          <input type="color" data-var="--c-muted" value="#f5f5f5">
+          <input type="text" data-var="--c-muted" value="#f5f5f5">
+        </div>
+        <div class="ctrl-row"><label>Muted text</label>
+          <input type="color" data-var="--c-muted-fg" value="#888888">
+          <input type="text" data-var="--c-muted-fg" value="#888888">
+        </div>
+        <div class="ctrl-row"><label>Border</label>
+          <input type="color" data-var="--c-border" value="#e8e8e8">
+          <input type="text" data-var="--c-border" value="#e8e8e8">
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Controls</div>
+        <div class="ctrl-row"><label>Segment bg</label>
+          <input type="color" data-var="--c-segment-bg" value="#ebebeb">
+          <input type="text" data-var="--c-segment-bg" value="#ebebeb">
+        </div>
+        <div class="ctrl-row"><label>Scrub bg</label>
+          <input type="color" data-var="--c-scrub-bg" value="#ebebeb">
+          <input type="text" data-var="--c-scrub-bg" value="#ebebeb">
+        </div>
+        <div class="ctrl-row"><label>Scrub fill</label>
+          <input type="color" data-var="--c-scrub-fill" value="#111111">
+          <input type="text" data-var="--c-scrub-fill" value="#111111">
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Button</div>
+        <div class="ctrl-row"><label>Button bg</label>
+          <input type="color" data-var="--c-accent" value="#111111">
+          <input type="text" data-var="--c-accent" value="#111111">
+        </div>
+        <div class="ctrl-row"><label>Button text</label>
+          <input type="color" data-var="--c-accent-fg" value="#ffffff">
+          <input type="text" data-var="--c-accent-fg" value="#ffffff">
+        </div>
+      </div>
+    </div>
+
+    <!-- ── TYPOGRAPHY ── -->
+    <div class="tab-panel" id="tab-type">
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Display (title)</div>
+        <div class="ctrl-row">
+          <label>Size</label>
+          <input type="range" data-var="--t-display-size" min="14" max="32" step="1" value="20" data-unit="px">
+          <span class="val">20</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Weight</label>
+          <select data-var="--t-display-weight">
+            <option value="400">400 Regular</option>
+            <option value="500">500 Medium</option>
+            <option value="600">600 Semibold</option>
+            <option value="700" selected>700 Bold</option>
+            <option value="800">800 Extra</option>
+          </select>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Overline (section label)</div>
+        <div class="ctrl-row">
+          <label>Size</label>
+          <input type="range" data-var="--t-overline-size" min="8" max="14" step="0.5" value="10" data-unit="px">
+          <span class="val">10</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Weight</label>
+          <select data-var="--t-overline-weight">
+            <option value="500">500 Medium</option>
+            <option value="600">600 Semibold</option>
+            <option value="700" selected>700 Bold</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <label>Letter spacing</label>
+          <input type="range" data-var="--t-overline-ls" min="0" max="0.2" step="0.005" value="0.08" data-unit="em" data-dec="3">
+          <span class="val">0.08</span><span class="unit">em</span>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Label (field labels)</div>
+        <div class="ctrl-row">
+          <label>Size</label>
+          <input type="range" data-var="--t-label-size" min="10" max="16" step="0.5" value="13" data-unit="px">
+          <span class="val">13</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Weight</label>
+          <select data-var="--t-label-weight">
+            <option value="400">400 Regular</option>
+            <option value="500" selected>500 Medium</option>
+            <option value="600">600 Semibold</option>
+          </select>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Caption (hints, subtitles)</div>
+        <div class="ctrl-row">
+          <label>Size</label>
+          <input type="range" data-var="--t-caption-size" min="9" max="14" step="0.5" value="11.5" data-unit="px" data-dec="1">
+          <span class="val">11.5</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Weight</label>
+          <select data-var="--t-caption-weight">
+            <option value="400" selected>400 Regular</option>
+            <option value="500">500 Medium</option>
+          </select>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Mono (values, kbd)</div>
+        <div class="ctrl-row">
+          <label>Size</label>
+          <input type="range" data-var="--t-mono-size" min="9" max="14" step="0.5" value="11" data-unit="px">
+          <span class="val">11</span><span class="unit">px</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SIZES ── -->
+    <div class="tab-panel" id="tab-sizes">
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Heights</div>
+        <div class="ctrl-row">
+          <label>Segment track</label>
+          <input type="range" data-var="--h-segment" min="28" max="56" step="2" value="40" data-unit="px">
+          <span class="val">40</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Scrub field</label>
+          <input type="range" data-var="--h-scrub" min="24" max="52" step="2" value="32" data-unit="px">
+          <span class="val">32</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Button (default)</label>
+          <input type="range" data-var="--h-btn" min="28" max="56" step="2" value="40" data-unit="px">
+          <span class="val">40</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Button (sm/outline)</label>
+          <input type="range" data-var="--h-btn-sm" min="24" max="52" step="2" value="36" data-unit="px">
+          <span class="val">36</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Color trigger</label>
+          <input type="range" data-var="--h-color" min="24" max="52" step="2" value="36" data-unit="px">
+          <span class="val">36</span><span class="unit">px</span>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Border radius</div>
+        <div class="ctrl-row">
+          <label>Pill (seg, btn)</label>
+          <input type="range" data-var="--r-pill" min="0" max="999" step="1" value="999" data-unit="px">
+          <span class="val">999</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Control (scrub)</label>
+          <input type="range" data-var="--r-control" min="0" max="24" step="1" value="12" data-unit="px">
+          <span class="val">12</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Panel card</label>
+          <input type="range" data-var="--r-panel" min="0" max="32" step="2" value="16" data-unit="px">
+          <span class="val">16</span><span class="unit">px</span>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Spacing</div>
+        <div class="ctrl-row">
+          <label>Field row gap</label>
+          <input type="range" data-var="--s-field-gap" min="4" max="20" step="1" value="10" data-unit="px">
+          <span class="val">10</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Section gap</label>
+          <input type="range" data-var="--s-section-gap" min="8" max="40" step="2" value="20" data-unit="px">
+          <span class="val">20</span><span class="unit">px</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Panel padding X</label>
+          <input type="range" data-var="--s-panel-px" min="8" max="40" step="2" value="20" data-unit="px">
+          <span class="val">20</span><span class="unit">px</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── MOTION ── -->
+    <div class="tab-panel" id="tab-motion">
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Duration</div>
+        <div class="ctrl-row">
+          <label>Fast (press, hover)</label>
+          <input type="range" data-var="--m-fast" min="50" max="400" step="10" value="150" data-unit="ms">
+          <span class="val">150</span><span class="unit">ms</span>
+        </div>
+        <div class="ctrl-row">
+          <label>Normal (slide, fade)</label>
+          <input type="range" data-var="--m-normal" min="80" max="600" step="10" value="200" data-unit="ms">
+          <span class="val">200</span><span class="unit">ms</span>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Easing (ease-out)</div>
+        <div class="ctrl-row">
+          <label>P1 x</label>
+          <input type="range" data-easing="0" min="0" max="1" step="0.01" value="0.2" data-dec="2">
+          <span class="val">0.2</span>
+        </div>
+        <div class="ctrl-row">
+          <label>P1 y</label>
+          <input type="range" data-easing="1" min="-1" max="2" step="0.01" value="0" data-dec="2">
+          <span class="val">0</span>
+        </div>
+        <div class="ctrl-row">
+          <label>P2 x</label>
+          <input type="range" data-easing="2" min="0" max="1" step="0.01" value="0" data-dec="2">
+          <span class="val">0</span>
+        </div>
+        <div class="ctrl-row">
+          <label>P2 y</label>
+          <input type="range" data-easing="3" min="-1" max="2" step="0.01" value="1" data-dec="2">
+          <span class="val">1</span>
+        </div>
+        <div style="padding: 6px 0; font-family: var(--tool-mono); font-size: 10px; color: var(--tool-dim);" id="easing-preview">
+          cubic-bezier(0.2, 0, 0, 1)
+        </div>
+        <div class="ctrl-section">
+          <div class="ctrl-section-title">Preview</div>
+          <div style="position:relative;height:48px;background:#f0f0f0;border-radius:8px;overflow:hidden;cursor:pointer" id="easing-demo" title="Click to replay">
+            <div id="easing-ball" style="position:absolute;top:8px;left:8px;width:32px;height:32px;border-radius:50%;background:#111;will-change:transform"></div>
+          </div>
+          <div style="font-size:10px;color:var(--tool-dim);margin-top:4px">Click to replay animation</div>
+        </div>
+      </div>
+      <div class="ctrl-section">
+        <div class="ctrl-section-title">Segment slide preview</div>
+        <div class="seg-track" id="motion-seg" style="margin-bottom:4px">
+          <div class="seg-pill" id="motion-pill"></div>
+          <div class="seg-tab active" onclick="activateTab(this)">One</div>
+          <div class="seg-tab" onclick="activateTab(this)">Two</div>
+          <div class="seg-tab" onclick="activateTab(this)">Three</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end tab-panels -->
+
+  <!-- Output -->
+  <div class="output-section">
+    <div class="output-box" id="output"></div>
+    <div class="output-actions">
+      <button class="copy-btn secondary" onclick="copySection()">Copy tab</button>
+      <button class="copy-btn" onclick="copyAll()">Copy all</button>
+    </div>
+  </div>
+
+</aside>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const root = document.documentElement;
+let easingPts = [0.2, 0, 0, 1];
+let activeTabId = 'colors';
+
+// ── Tab switching ──────────────────────────────────────────────────────────
+function showTab(id) {
+  activeTabId = id;
+  document.querySelectorAll('.tab-btn').forEach((b, i) => {
+    b.classList.toggle('active', ['colors','type','sizes','motion'][i] === id);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => {
+    p.classList.toggle('active', p.id === 'tab-' + id);
+  });
+  updateOutput();
+}
+
+// ── Segment pill physics ───────────────────────────────────────────────────
+function positionPill(track, pill) {
+  const active = track.querySelector('.seg-tab.active');
+  if (!active || !pill) return;
+  const tRect = track.getBoundingClientRect();
+  const aRect = active.getBoundingClientRect();
+  pill.style.left  = (aRect.left - tRect.left) + 'px';
+  pill.style.width = aRect.width + 'px';
+}
+
+function activateTab(tab) {
+  const track = tab.closest('.seg-track');
+  track.querySelectorAll('.seg-tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  const pill = track.querySelector('.seg-pill');
+  requestAnimationFrame(() => positionPill(track, pill));
+}
+
+function initAllSegments() {
+  document.querySelectorAll('.seg-track').forEach(track => {
+    const pill = track.querySelector('.seg-pill');
+    if (!pill) return;
+    pill.style.transition = 'none';
+    positionPill(track, pill);
+    requestAnimationFrame(() => {
+      pill.style.transition = '';
+    });
+  });
+}
+
+window.addEventListener('resize', () => {
+  document.querySelectorAll('.seg-track').forEach(track => {
+    const pill = track.querySelector('.seg-pill');
+    positionPill(track, pill);
+  });
+});
+
+// ── Color controls ─────────────────────────────────────────────────────────
+document.querySelectorAll('input[type="color"][data-var]').forEach(input => {
+  const varName = input.dataset.var;
+  const textInput = input.parentElement.querySelector('input[type="text"][data-var="' + varName + '"]');
+
+  input.addEventListener('input', () => {
+    root.style.setProperty(varName, input.value);
+    if (textInput) textInput.value = input.value;
+    updateOutput();
+  });
+});
+
+document.querySelectorAll('input[type="text"][data-var]').forEach(input => {
+  const varName = input.dataset.var;
+  const colorInput = input.parentElement.querySelector('input[type="color"][data-var="' + varName + '"]');
+
+  input.addEventListener('input', () => {
+    const val = input.value.trim();
+    if (/^#[0-9a-fA-F]{3,6}$/.test(val) || /^oklch\(/.test(val) || /^rgb/.test(val)) {
+      root.style.setProperty(varName, val);
+      if (colorInput && /^#[0-9a-fA-F]{6}$/.test(val)) colorInput.value = val;
+    }
+    updateOutput();
+  });
+});
+
+// ── Range controls ─────────────────────────────────────────────────────────
+document.querySelectorAll('input[type="range"][data-var]').forEach(input => {
+  const varName = input.dataset.var;
+  const unit = input.dataset.unit || '';
+  const dec  = parseInt(input.dataset.dec ?? '0');
+  const valEl = input.parentElement.querySelector('.val');
+
+  input.addEventListener('input', () => {
+    const v = parseFloat(input.value);
+    const display = dec > 0 ? v.toFixed(dec) : Math.round(v);
+    if (valEl) valEl.textContent = display;
+    root.style.setProperty(varName, v + unit);
+    updateOutput();
+  });
+});
+
+// ── Select controls ────────────────────────────────────────────────────────
+document.querySelectorAll('select[data-var]').forEach(select => {
+  select.addEventListener('change', () => {
+    root.style.setProperty(select.dataset.var, select.value);
+    updateOutput();
+  });
+});
+
+// ── Easing controls ────────────────────────────────────────────────────────
+document.querySelectorAll('input[data-easing]').forEach(input => {
+  const idx = parseInt(input.dataset.easing);
+  const dec = parseInt(input.dataset.dec ?? '2');
+  const valEl = input.parentElement.querySelector('.val');
+
+  input.addEventListener('input', () => {
+    easingPts[idx] = parseFloat(input.value);
+    const display = parseFloat(input.value).toFixed(dec);
+    if (valEl) valEl.textContent = display;
+    const curve = `cubic-bezier(${easingPts.map(v => +v.toFixed(2)).join(', ')})`;
+    root.style.setProperty('--m-ease-out', curve);
+    document.getElementById('easing-preview').textContent = curve;
+    updateOutput();
+  });
+});
+
+// Easing demo animation
+const ball = document.getElementById('easing-ball');
+document.getElementById('easing-demo').addEventListener('click', () => {
+  const track = document.getElementById('easing-demo');
+  const maxX = track.offsetWidth - ball.offsetWidth - 16;
+  const curve = `cubic-bezier(${easingPts.map(v => +v.toFixed(2)).join(', ')})`;
+  ball.style.transition = 'none';
+  ball.style.transform = 'translateX(0)';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    ball.style.transition = `transform ${document.querySelector('[data-var="--m-normal"]').value}ms ${curve}`;
+    ball.style.transform = `translateX(${maxX}px)`;
+    setTimeout(() => {
+      ball.style.transition = `transform ${document.querySelector('[data-var="--m-normal"]').value}ms ${curve}`;
+      ball.style.transform = 'translateX(0)';
+    }, parseInt(document.querySelector('[data-var="--m-normal"]').value) + 100);
+  }));
+});
+
+// ── Output generator ──────────────────────────────────────────────────────
+function getVal(id) { return document.getElementById(id)?.value ?? ''; }
+function getCssVar(varName) {
+  return getComputedStyle(root).getPropertyValue(varName).trim()
+    || root.style.getPropertyValue(varName).trim();
+}
+
+function buildColorCSS() {
+  const vars = ['--c-bg','--c-fg','--c-muted','--c-muted-fg','--c-border',
+                '--c-segment-bg','--c-scrub-bg','--c-scrub-fill','--c-accent','--c-accent-fg'];
+  const map = {
+    '--c-bg': '--background',
+    '--c-fg': '--foreground',
+    '--c-muted': '--muted',
+    '--c-muted-fg': '--muted-foreground',
+    '--c-border': '--border',
+  };
+  let lines = ['/* globals.css — :root */'];
+  vars.forEach(v => {
+    const el = document.querySelector(`input[type="color"][data-var="${v}"]`);
+    if (!el) return;
+    const cssName = map[v] || v;
+    lines.push(`${cssName}: ${el.value};`);
+  });
+  lines.push('');
+  lines.push('/* components.css */');
+  const seg = document.querySelector('input[type="color"][data-var="--c-segment-bg"]')?.value;
+  const scrubBg = document.querySelector('input[type="color"][data-var="--c-scrub-bg"]')?.value;
+  const scrubFill = document.querySelector('input[type="color"][data-var="--c-scrub-fill"]')?.value;
+  if (seg) lines.push(`/* segment track: background-color: ${seg} */`);
+  if (scrubBg) lines.push(`/* scrub field:  background-color: ${scrubBg} */`);
+  if (scrubFill) lines.push(`/* scrub fill:   background: ${scrubFill} */`);
+  return lines.join('\n');
+}
+
+function buildTypeCSS() {
+  const get = (varName) => {
+    const el = document.querySelector(`input[data-var="${varName}"], select[data-var="${varName}"]`);
+    return el ? el.value : '';
+  };
+  return [
+    '/* typography.css — :root */',
+    `--type-display-size:    ${get('--t-display-size')}px;`,
+    `--type-display-weight:  ${get('--t-display-weight')};`,
+    `--type-overline-size:   ${get('--t-overline-size')}px;`,
+    `--type-overline-weight: ${get('--t-overline-weight')};`,
+    `--type-overline-ls:     ${parseFloat(get('--t-overline-ls')).toFixed(3)}em;`,
+    `--type-label-size:      ${get('--t-label-size')}px;`,
+    `--type-label-weight:    ${get('--t-label-weight')};`,
+    `--type-caption-size:    ${get('--t-caption-size')}px;`,
+    `--type-caption-weight:  ${get('--t-caption-weight')};`,
+    `--type-mono-size:       ${get('--t-mono-size')}px;`,
+  ].join('\n');
+}
+
+function buildSizeCSS() {
+  const get = (varName) => {
+    const el = document.querySelector(`input[data-var="${varName}"]`);
+    return el ? parseInt(el.value) : '';
+  };
+  return [
+    '/* components.css */',
+    `/* Segment:  height: ${get('--h-segment')}px */`,
+    `/* Scrub:    height: ${get('--h-scrub')}px */`,
+    `/* Btn:      h-[${get('--h-btn')}px] (was h-10) */`,
+    `/* Btn sm:   h-[${get('--h-btn-sm')}px] (was h-9) */`,
+    `/* Color:    h-[${get('--h-color')}px] (was h-9) */`,
+    '',
+    '/* Radius */',
+    `--radius-pill:    ${get('--r-pill')}px;`,
+    `--radius-control: ${get('--r-control')}px;`,
+    '',
+    '/* Spacing */',
+    `--panel-px:       ${get('--s-panel-px')}px;`,
+    `/* field gap:     gap: ${get('--s-field-gap')}px */`,
+    `/* section gap:   gap: ${get('--s-section-gap')}px */`,
+  ].join('\n');
+}
+
+function buildMotionCSS() {
+  const fast   = document.querySelector('[data-var="--m-fast"]')?.value;
+  const normal = document.querySelector('[data-var="--m-normal"]')?.value;
+  const curve  = `cubic-bezier(${easingPts.map(v => +v.toFixed(2)).join(', ')})`;
+  return [
+    '/* motion.css — :root */',
+    `--duration-fast:   ${fast}ms;`,
+    `--duration-normal: ${normal}ms;`,
+    `--ease-out: ${curve};`,
+  ].join('\n');
+}
+
+function updateOutput() {
+  const builders = { colors: buildColorCSS, type: buildTypeCSS, sizes: buildSizeCSS, motion: buildMotionCSS };
+  document.getElementById('output').textContent = (builders[activeTabId] || buildColorCSS)();
+}
+
+function copySection() {
+  const text = document.getElementById('output').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = event.target;
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy tab', 1400);
+  });
+}
+
+function copyAll() {
+  const text = [buildColorCSS(), '', buildTypeCSS(), '', buildSizeCSS(), '', buildMotionCSS()].join('\n');
+  navigator.clipboard.writeText(text).then(() => {
+    const btns = document.querySelectorAll('.copy-btn');
+    btns.forEach(b => { if(b.textContent.includes('all')) { b.textContent = 'Copied!'; setTimeout(() => b.textContent = 'Copy all CSS', 1400); }});
+  });
+}
+
+function resetAll() {
+  if (!confirm('Reset all values to defaults?')) return;
+  location.reload();
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+requestAnimationFrame(() => {
+  initAllSegments();
+  updateOutput();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Scrub Field Tuner</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f5f5f5;
+    --surface: #ffffff;
+    --border: #e0e0e0;
+    --text: #111;
+    --text-dim: #777;
+    --accent: #111;
+    --radius: 12px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "Geist Mono", ui-monospace, monospace;
+
+    /* ── Tunable values (updated live by JS) ── */
+    --t-bg: oklch(0.91 0 0);
+    --t-fill-opacity: 0.12;
+    --t-height: 40px;
+    --t-radius: 12px;
+    --t-press-scale: 0.96;
+    --t-press-dur: 150ms;
+    --t-fill-dur: 150ms;
+    --t-bounce-dur: 260ms;
+    --t-bounce-dist: 6px;
+    --t-bounce-return: 2px;
+  }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    grid-template-rows: auto 1fr;
+  }
+
+  /* ── Header ── */
+  header {
+    grid-column: 1 / -1;
+    padding: 16px 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  header p {
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+
+  /* ── Preview pane ── */
+  .preview {
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    align-items: stretch;
+  }
+
+  .preview-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+  }
+
+  .preview-group {
+    max-width: 380px;
+    width: 100%;
+  }
+
+  /* ── THE SCRUB FIELD ── */
+  .scrub-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: var(--t-height);
+    padding: 0 12px;
+    border-radius: var(--t-radius);
+    background: var(--t-bg);
+    color: oklch(0.145 0 0);
+    cursor: ew-resize;
+    user-select: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+    transition: transform var(--t-press-dur) cubic-bezier(0.2, 0, 0, 1);
+    margin-bottom: 8px;
+  }
+  .scrub-field:active { transform: scale(var(--t-press-scale)); }
+  .scrub-field::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: var(--fill-pct, 0%);
+    background: oklch(0.145 0 0 / var(--t-fill-opacity));
+    pointer-events: none;
+    transition: width var(--t-fill-dur) cubic-bezier(0.2, 0, 0, 1);
+  }
+  .scrub-field[data-dragging]::before { transition: none; }
+
+  .scrub-field__inner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+  }
+  .scrub-field__label {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .scrub-field__value {
+    font-family: var(--mono);
+    font-size: 12px;
+    opacity: 0.5;
+    flex-shrink: 0;
+  }
+
+  @keyframes scrub-bounce-left {
+    0%   { transform: translateX(0); }
+    35%  { transform: translateX(calc(var(--t-bounce-dist) * -1)); }
+    70%  { transform: translateX(var(--t-bounce-return)); }
+    100% { transform: translateX(0); }
+  }
+  @keyframes scrub-bounce-right {
+    0%   { transform: translateX(0); }
+    35%  { transform: translateX(var(--t-bounce-dist)); }
+    70%  { transform: translateX(calc(var(--t-bounce-return) * -1)); }
+    100% { transform: translateX(0); }
+  }
+  .bounce-left  { animation: scrub-bounce-left  var(--t-bounce-dur) cubic-bezier(0.2, 0, 0, 1); }
+  .bounce-right { animation: scrub-bounce-right var(--t-bounce-dur) cubic-bezier(0.2, 0, 0, 1); }
+
+  /* Checkerboard behind scrub fields to see transparency */
+  .preview-bg {
+    padding: 20px;
+    border-radius: 16px;
+    background-image:
+      linear-gradient(45deg, #ccc 25%, transparent 25%),
+      linear-gradient(-45deg, #ccc 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #ccc 75%),
+      linear-gradient(-45deg, transparent 75%, #ccc 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-color: #e8e8e8;
+  }
+
+  /* ── Controls pane ── */
+  .controls {
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    padding: 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    padding: 16px 0 8px;
+  }
+  .section-title:first-child { padding-top: 4px; }
+
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 8px 0;
+  }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 5px 0;
+  }
+  .control-row label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    flex: 1;
+  }
+  .control-row .unit {
+    font-size: 11px;
+    color: var(--text-dim);
+    width: 26px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .control-row input[type="range"] {
+    -webkit-appearance: none;
+    width: 120px;
+    height: 4px;
+    border-radius: 2px;
+    background: #ddd;
+    outline: none;
+    flex-shrink: 0;
+  }
+  .control-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  .control-row .val {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    width: 38px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* ── Output ── */
+  .output-section {
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .output-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .output-box {
+    background: #f0f0f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.7;
+    color: #333;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .copy-btn {
+    margin-top: 8px;
+    width: 100%;
+    padding: 8px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 150ms;
+  }
+  .copy-btn:hover { opacity: 0.85; }
+  .copy-btn:active { opacity: 0.7; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Scrub Field Tuner</h1>
+    <p>Drag the fields below · Tweak values on the right · Copy CSS</p>
+  </div>
+</header>
+
+<!-- Preview -->
+<main class="preview">
+  <div class="preview-group">
+    <div class="preview-label">Fields</div>
+    <div id="fields"></div>
+  </div>
+
+  <div class="preview-group">
+    <div class="preview-label">On checker (transparency visible)</div>
+    <div class="preview-bg" id="fields-checker"></div>
+  </div>
+</main>
+
+<!-- Controls -->
+<aside class="controls">
+
+  <div class="section-title">Size</div>
+  <div class="control-row">
+    <label>Height</label>
+    <input type="range" id="height" min="28" max="60" step="1" value="40">
+    <span class="val" id="height-val">40</span>
+    <span class="unit">px</span>
+  </div>
+  <div class="control-row">
+    <label>Border radius</label>
+    <input type="range" id="radius" min="0" max="28" step="1" value="12">
+    <span class="val" id="radius-val">12</span>
+    <span class="unit">px</span>
+  </div>
+
+  <div class="divider"></div>
+  <div class="section-title">Color</div>
+  <div class="control-row">
+    <label>Background grey</label>
+    <input type="range" id="bg-lightness" min="0.75" max="0.99" step="0.01" value="0.91">
+    <span class="val" id="bg-lightness-val">0.91</span>
+    <span class="unit">L</span>
+  </div>
+  <div class="control-row">
+    <label>Fill opacity</label>
+    <input type="range" id="fill-opacity" min="0.04" max="0.35" step="0.01" value="0.12">
+    <span class="val" id="fill-opacity-val">0.12</span>
+    <span class="unit"></span>
+  </div>
+
+  <div class="divider"></div>
+  <div class="section-title">Press</div>
+  <div class="control-row">
+    <label>Scale amount</label>
+    <input type="range" id="press-scale" min="0.88" max="1.00" step="0.005" value="0.96">
+    <span class="val" id="press-scale-val">0.96</span>
+    <span class="unit"></span>
+  </div>
+  <div class="control-row">
+    <label>Scale duration</label>
+    <input type="range" id="press-dur" min="50" max="400" step="10" value="150">
+    <span class="val" id="press-dur-val">150</span>
+    <span class="unit">ms</span>
+  </div>
+
+  <div class="divider"></div>
+  <div class="section-title">Fill transition</div>
+  <div class="control-row">
+    <label>Settle duration</label>
+    <input type="range" id="fill-dur" min="0" max="500" step="10" value="150">
+    <span class="val" id="fill-dur-val">150</span>
+    <span class="unit">ms</span>
+  </div>
+
+  <div class="divider"></div>
+  <div class="section-title">Bounce</div>
+  <div class="control-row">
+    <label>Duration</label>
+    <input type="range" id="bounce-dur" min="80" max="600" step="10" value="260">
+    <span class="val" id="bounce-dur-val">260</span>
+    <span class="unit">ms</span>
+  </div>
+  <div class="control-row">
+    <label>Overshoot</label>
+    <input type="range" id="bounce-dist" min="1" max="20" step="0.5" value="6">
+    <span class="val" id="bounce-dist-val">6</span>
+    <span class="unit">px</span>
+  </div>
+  <div class="control-row">
+    <label>Return</label>
+    <input type="range" id="bounce-return" min="0" max="10" step="0.5" value="2">
+    <span class="val" id="bounce-return-val">2</span>
+    <span class="unit">px</span>
+  </div>
+
+  <div class="output-section">
+    <div class="output-title">CSS output</div>
+    <div class="output-box" id="output"></div>
+    <button class="copy-btn" id="copy-btn">Copy CSS</button>
+  </div>
+
+</aside>
+
+<script>
+// ── Scrub field factory ────────────────────────────────────────────────────
+function makeScrubField(label, min, max, value, step = 0.01) {
+  const field = document.createElement("div");
+  field.className = "scrub-field";
+  field.setAttribute("role", "slider");
+  field.setAttribute("aria-label", label);
+  field.setAttribute("aria-valuemin", min);
+  field.setAttribute("aria-valuemax", max);
+  field.setAttribute("aria-valuenow", value);
+
+  const inner = document.createElement("div");
+  inner.className = "scrub-field__inner";
+
+  const lbl = document.createElement("span");
+  lbl.className = "scrub-field__label";
+  lbl.textContent = label;
+
+  const val = document.createElement("span");
+  val.className = "scrub-field__value";
+
+  inner.appendChild(lbl);
+  inner.appendChild(val);
+  field.appendChild(inner);
+
+  let current = value;
+  const isInt = step >= 1;
+
+  function fmt(v) {
+    if (isInt) return String(Math.round(v));
+    const d = Math.min(4, Math.max(2, Math.ceil(-Math.log10(step)) + 1));
+    return v.toFixed(d);
+  }
+
+  function clamp(v) { return Math.max(min, Math.min(max, v)); }
+
+  function setFill(v) {
+    const pct = Math.round(((v - min) / (max - min)) * 100);
+    field.style.setProperty("--fill-pct", pct + "%");
+    val.textContent = fmt(v);
+    field.setAttribute("aria-valuenow", v);
+  }
+
+  setFill(current);
+
+  let isDragging = false;
+  let startX = 0;
+  let startVal = 0;
+  let barWidth = 200;
+  let atLimit = false;
+
+  function triggerBounce(dir) {
+    inner.classList.remove("bounce-left", "bounce-right");
+    requestAnimationFrame(() => inner.classList.add("bounce-" + dir));
+  }
+
+  inner.addEventListener("animationend", () => {
+    inner.classList.remove("bounce-left", "bounce-right");
+  });
+
+  field.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    field.setPointerCapture(e.pointerId);
+    startX = e.clientX;
+    startVal = current;
+    barWidth = field.getBoundingClientRect().width || 200;
+    atLimit = false;
+    isDragging = true;
+    field.setAttribute("data-dragging", "");
+  });
+
+  field.addEventListener("pointermove", (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const raw = startVal + (dx / barWidth) * (max - min);
+
+    if (raw < min) {
+      if (!atLimit) { atLimit = true; triggerBounce("left"); }
+      current = min;
+    } else if (raw > max) {
+      if (!atLimit) { atLimit = true; triggerBounce("right"); }
+      current = max;
+    } else {
+      atLimit = false;
+      const snapped = isInt ? Math.round(raw) : Math.round(raw / step) * step;
+      current = clamp(snapped);
+    }
+    setFill(current);
+  });
+
+  field.addEventListener("pointerup", () => {
+    if (!isDragging) return;
+    isDragging = false;
+    field.removeAttribute("data-dragging");
+  });
+
+  field.addEventListener("lostpointercapture", () => {
+    isDragging = false;
+    field.removeAttribute("data-dragging");
+  });
+
+  return field;
+}
+
+// ── Build preview fields ───────────────────────────────────────────────────
+const FIELDS = [
+  { label: "Loop speed",    min: 0.05, max: 2,    value: 0.8,  step: 0.01 },
+  { label: "Streak count",  min: 16,   max: 128,  value: 48,   step: 1    },
+  { label: "Brightness",    min: 0.2,  max: 2.5,  value: 1.2,  step: 0.01 },
+  { label: "Angle scatter", min: 0,    max: 1,    value: 0.4,  step: 0.01 },
+];
+
+const container   = document.getElementById("fields");
+const containerCk = document.getElementById("fields-checker");
+
+FIELDS.forEach(({ label, min, max, value, step }) => {
+  container.appendChild(makeScrubField(label, min, max, value, step));
+  containerCk.appendChild(makeScrubField(label, min, max, value, step));
+});
+
+// ── Control wiring ─────────────────────────────────────────────────────────
+const controls = [
+  { id: "height",         prop: "--t-height",       suffix: "px",  fmt: v => v + "px" },
+  { id: "radius",         prop: "--t-radius",        suffix: "px",  fmt: v => v + "px" },
+  { id: "bg-lightness",   prop: "--t-bg",            suffix: "L",   fmt: v => `oklch(${v} 0 0)` },
+  { id: "fill-opacity",   prop: "--t-fill-opacity",  suffix: "",    fmt: v => v },
+  { id: "press-scale",    prop: "--t-press-scale",   suffix: "",    fmt: v => v },
+  { id: "press-dur",      prop: "--t-press-dur",     suffix: "ms",  fmt: v => v + "ms" },
+  { id: "fill-dur",       prop: "--t-fill-dur",      suffix: "ms",  fmt: v => v + "ms" },
+  { id: "bounce-dur",     prop: "--t-bounce-dur",    suffix: "ms",  fmt: v => v + "ms" },
+  { id: "bounce-dist",    prop: "--t-bounce-dist",   suffix: "px",  fmt: v => v + "px" },
+  { id: "bounce-return",  prop: "--t-bounce-return", suffix: "px",  fmt: v => v + "px" },
+];
+
+const root = document.documentElement;
+
+function updateOutput() {
+  const h  = parseFloat(document.getElementById("height").value);
+  const r  = parseFloat(document.getElementById("radius").value);
+  const bg = parseFloat(document.getElementById("bg-lightness").value);
+  const fo = parseFloat(document.getElementById("fill-opacity").value);
+  const ps = parseFloat(document.getElementById("press-scale").value);
+  const pd = parseFloat(document.getElementById("press-dur").value);
+  const fd = parseFloat(document.getElementById("fill-dur").value);
+  const bd = parseFloat(document.getElementById("bounce-dur").value);
+  const bs = parseFloat(document.getElementById("bounce-dist").value);
+  const br = parseFloat(document.getElementById("bounce-return").value);
+
+  document.getElementById("output").textContent =
+`/* components.css */
+height: ${h}px;
+border-radius: ${r}px;
+background-color: oklch(${bg} 0 0);
+transition: transform ${pd}ms var(--ease-out);
+
+&:active { transform: scale(${ps}); }
+
+::before {
+  background: oklch(0.145 0 0 / ${fo});
+  transition: width ${fd}ms var(--ease-out);
+}
+
+/* bounce keyframes */
+35% { translateX(±${bs}px) }
+70% { translateX(∓${br}px) }
+duration: ${bd}ms`;
+}
+
+controls.forEach(({ id, prop, fmt }) => {
+  const input = document.getElementById(id);
+  const display = document.getElementById(id + "-val");
+
+  function sync() {
+    const v = parseFloat(input.value);
+    display.textContent = v;
+    root.style.setProperty(prop, fmt(v));
+    updateOutput();
+  }
+
+  input.addEventListener("input", sync);
+  sync();
+});
+
+// ── Copy button ────────────────────────────────────────────────────────────
+document.getElementById("copy-btn").addEventListener("click", () => {
+  const h  = parseFloat(document.getElementById("height").value);
+  const r  = parseFloat(document.getElementById("radius").value);
+  const bg = parseFloat(document.getElementById("bg-lightness").value);
+  const fo = parseFloat(document.getElementById("fill-opacity").value);
+  const ps = parseFloat(document.getElementById("press-scale").value);
+  const pd = parseFloat(document.getElementById("press-dur").value);
+  const fd = parseFloat(document.getElementById("fill-dur").value);
+  const bd = parseFloat(document.getElementById("bounce-dur").value);
+  const bs = parseFloat(document.getElementById("bounce-dist").value);
+  const br = parseFloat(document.getElementById("bounce-return").value);
+
+  const css =
+`/* ── Scrub field ── components.css ──────────────────────────── */
+#panel .scrub-field {
+  height: ${h}px;
+  border-radius: ${r}px;
+  background-color: oklch(${bg} 0 0);
+  color: var(--foreground);
+  transition: transform ${pd}ms var(--ease-out);
+}
+#panel .scrub-field:active {
+  transform: scale(${ps});
+}
+#panel .scrub-field::before {
+  background: oklch(0.145 0 0 / ${fo});
+  transition: width ${fd}ms var(--ease-out);
+}
+#panel .scrub-field[data-dragging]::before {
+  transition: none;
+}
+@keyframes scrub-bounce-left {
+  0%   { transform: translateX(0); }
+  35%  { transform: translateX(-${bs}px); }
+  70%  { transform: translateX(${br}px); }
+  100% { transform: translateX(0); }
+}
+@keyframes scrub-bounce-right {
+  0%   { transform: translateX(0); }
+  35%  { transform: translateX(${bs}px); }
+  70%  { transform: translateX(-${br}px); }
+  100% { transform: translateX(0); }
+}
+#panel .scrub-field__inner.scrub-bounce-left {
+  animation: scrub-bounce-left ${bd}ms var(--ease-out);
+}
+#panel .scrub-field__inner.scrub-bounce-right {
+  animation: scrub-bounce-right ${bd}ms var(--ease-out);
+}`;
+
+  navigator.clipboard.writeText(css).then(() => {
+    const btn = document.getElementById("copy-btn");
+    btn.textContent = "Copied!";
+    setTimeout(() => btn.textContent = "Copy CSS", 1500);
+  });
+});
+
+updateOutput();
+</script>
+</body>
+</html>

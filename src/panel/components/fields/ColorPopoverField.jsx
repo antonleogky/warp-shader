@@ -77,7 +77,7 @@ export function ColorPopoverField({
         ) : pill ? (
           <button
             type="button"
-            className={cn("panel-tap h-8 w-full flex-1 rounded-full transition-[transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-none", isLight && "ring-1 ring-black/10")}
+            className={cn("panel-tap h-8 w-full flex-1 rounded-full transition-[transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-none", isLight && "ring-1 ring-inset ring-black/10")}
             style={{
               backgroundColor: hex,
               opacity: showAlpha ? (alpha ?? 1) : 1,

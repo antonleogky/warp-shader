@@ -34,13 +34,10 @@ function TooltipContent({
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}
-        className={cn(
-          "z-50 w-fit max-w-[min(280px,calc(100vw-2rem))] rounded-md bg-foreground px-3 py-1.5 text-background shadow-md outline-none",
-          className
-        )}
+        className={cn("z-50 w-fit outline-none", className)}
         {...props}
       >
-        <span className="panel-tooltip-inner type-caption block text-white">
+        <span className="panel-tooltip-inner type-caption block">
           {children}
         </span>
         <TooltipPrimitive.Arrow width={10} height={5} className="fill-[#111111]" />

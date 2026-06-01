@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { usePanel } from "@/panel/PanelContext";
 import { FieldGroup } from "@/panel/components/fields/FieldGroup";
@@ -39,19 +40,25 @@ export function ColorSection({ sectionId = "color" }) {
   );
 
   const f = morphScale(count);
-  const grow = { type: "spring", duration: LAYOUT_SPRING_DUR * f, bounce: LAYOUT_SPRING_BOUNCE };
-  const enterTransition = {
-    flexGrow: grow,
-    opacity: { duration: 0.32 * f, ease: EASE_OUT },
-    scale: { duration: 0.32 * f, ease: EASE_OUT },
-    filter: { duration: 0.32 * f, ease: EASE_OUT },
-  };
-  const exitTransition = {
-    flexGrow: grow,
-    opacity: { duration: 0.2 * f, ease: EASE_IN },
-    scale: { duration: 0.2 * f, ease: EASE_IN },
-    filter: { duration: 0.2 * f, ease: EASE_IN },
-  };
+  // Memoised so the panel's per-frame re-renders (shader tick) don't hand
+  // Framer new transition objects mid-animation, which would stutter the spring.
+  const { enterTransition, exitTransition } = useMemo(() => {
+    const grow = { type: "spring", duration: LAYOUT_SPRING_DUR * f, bounce: LAYOUT_SPRING_BOUNCE };
+    return {
+      enterTransition: {
+        flexGrow: grow,
+        opacity: { duration: 0.32 * f, ease: EASE_OUT },
+        scale: { duration: 0.32 * f, ease: EASE_OUT },
+        filter: { duration: 0.32 * f, ease: EASE_OUT },
+      },
+      exitTransition: {
+        flexGrow: grow,
+        opacity: { duration: 0.2 * f, ease: EASE_IN },
+        scale: { duration: 0.2 * f, ease: EASE_IN },
+        filter: { duration: 0.2 * f, ease: EASE_IN },
+      },
+    };
+  }, [f]);
 
   const setBeamColor = (index, hex) => {
     if (!params.beamColors) params.beamColors = [];

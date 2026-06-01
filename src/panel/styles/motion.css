@@ -76,14 +76,16 @@
   transform-origin: center;
 }
 
+/* Whole bubble slides in horizontally (right → left) toward the trigger.
+   Text rides along rigidly — it is not animated separately. */
 @keyframes panel-tooltip-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateX(8px); }
+  to   { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes panel-tooltip-out {
-  from { opacity: 1; transform: translateY(0); }
-  to   { opacity: 0; transform: translateY(2px); }
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(6px); }
 }
 
 [data-slot="tooltip-content"][data-state="delayed-open"] .panel-tooltip-inner,

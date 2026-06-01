@@ -292,18 +292,18 @@
   border-radius: var(--radius-shell);
 }
 
-/* Tooltip — portal-rendered outside #panel so selectors must be global */
-[data-slot="tooltip-content"] {
+/* Tooltip — portal-rendered outside #panel so selectors must be global.
+   The visual bubble lives on .panel-tooltip-inner so the whole thing can be
+   animated as one unit (the content element is just the Radix positioner). */
+[data-slot="tooltip-content"] .panel-tooltip-inner {
+  display: block;
   border-radius: 12px;
   padding: 6px 8px;
   max-width: 260px;
   font-size: 12px;
   line-height: 1.4;
   background-color: #111111;
-  color: #ffffff;
-}
-
-[data-slot="tooltip-content"] .panel-tooltip-inner {
   color: #ffffff !important;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
 }
 

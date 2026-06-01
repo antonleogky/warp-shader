@@ -18,8 +18,8 @@
   --secondary-foreground: #111111;
   --muted: #ffffff;
   --muted-foreground: #86888d;
-  --accent: #111111;
-  --accent-foreground: #ffffff;
+  --accent: #ebebeb;
+  --accent-foreground: #111111;
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: #ffffff;
   --border: #f0f0f0;

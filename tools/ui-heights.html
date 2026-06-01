@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UI Heights Tuner</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "Geist Mono", monospace;
+    --bg: #f5f5f5;
+    --surface: #fff;
+    --border: #e0e0e0;
+    --text: #111;
+    --dim: #888;
+    --accent: #111;
+
+    /* ── Tunable heights ── */
+    --h-segment:  40px;
+    --h-scrub:    32px;
+    --h-btn:      40px;
+    --h-btn-sm:   36px;
+    --h-color:    36px;
+
+    /* ── Other element tokens (not tunable here) ── */
+    --radius-pill:    999px;
+    --radius-control: 12px;
+    --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    grid-template-rows: auto 1fr;
+  }
+
+  /* ── Header ── */
+  header {
+    grid-column: 1/-1;
+    padding: 16px 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 15px; font-weight: 600; }
+  header p  { font-size: 13px; color: var(--dim); margin-top: 2px; }
+
+  /* ── Preview ── */
+  .preview {
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+    overflow-y: auto;
+  }
+
+  .group-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: 16px;
+  }
+
+  /* Ruler overlay */
+  .ruler-wrap {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .ruler-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--dim);
+    width: 34px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* All elements rows */
+  .elements-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .el-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .el-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--dim);
+    width: 110px;
+    flex-shrink: 0;
+  }
+
+  /* ── FAKE UI ELEMENTS ── */
+
+  /* Segment control */
+  .fake-segment-track {
+    display: flex;
+    align-items: center;
+    height: var(--h-segment);
+    border-radius: var(--radius-pill);
+    background: #ebebeb;
+    padding: 4px;
+    gap: 0;
+    width: 260px;
+    flex-shrink: 0;
+  }
+  .fake-segment-tab {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: default;
+    color: #666;
+    transition: background 150ms var(--ease-out), color 150ms var(--ease-out);
+  }
+  .fake-segment-tab.active {
+    background: white;
+    color: #111;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  }
+
+  /* Scrub field */
+  .fake-scrub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--h-scrub);
+    padding: 0 12px;
+    border-radius: 24px;
+    background: #ebebeb;
+    width: 200px;
+    flex-shrink: 0;
+    cursor: ew-resize;
+    overflow: hidden;
+    position: relative;
+  }
+  .fake-scrub::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: oklch(0.145 0 0 / 0.35);
+  }
+  .fake-scrub span {
+    position: relative;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .fake-scrub span:last-child {
+    font-family: var(--mono);
+    font-size: 11px;
+    opacity: 0.5;
+  }
+
+  /* Button default */
+  .fake-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--h-btn);
+    padding: 0 20px;
+    border-radius: var(--radius-pill);
+    background: #111;
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: default;
+    border: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Button sm */
+  .fake-btn-sm {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--h-btn-sm);
+    padding: 0 16px;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: #111;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: default;
+    border: 1px solid #ddd;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Color trigger */
+  .fake-color-trigger {
+    display: inline-flex;
+    align-items: center;
+    height: var(--h-color);
+    gap: 8px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: #111;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 400;
+    cursor: default;
+    border: 1px solid #ddd;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .fake-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #4a90d9;
+    flex-shrink: 0;
+  }
+
+  /* Alignment guide line */
+  .guide {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Baseline comparison — all elements at once */
+  .compare-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 20px;
+    background: white;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  /* ── Controls ── */
+  .controls {
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    padding: 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--dim);
+    padding: 16px 0 8px;
+  }
+  .section-title:first-child { padding-top: 4px; }
+  .divider { height: 1px; background: var(--border); margin: 8px 0; }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+  }
+  .control-row label { font-size: 12px; font-weight: 500; flex: 1; white-space: nowrap; }
+  .control-row .unit { font-size: 11px; color: var(--dim); width: 20px; text-align: right; flex-shrink: 0; }
+  .control-row .val  { font-family: var(--mono); font-size: 11px; color: var(--dim); width: 30px; text-align: right; flex-shrink: 0; }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100px;
+    height: 4px;
+    border-radius: 2px;
+    background: #ddd;
+    outline: none;
+    flex-shrink: 0;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 13px; height: 13px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  /* Sync toggle */
+  .sync-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0 4px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .sync-row input[type="checkbox"] { cursor: pointer; }
+
+  /* ── Output ── */
+  .output-section {
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .output-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: 8px;
+  }
+  .output-box {
+    background: #f0f0f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    line-height: 1.7;
+    color: #333;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .copy-btn {
+    margin-top: 8px;
+    width: 100%;
+    padding: 8px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 150ms;
+  }
+  .copy-btn:hover { opacity: 0.8; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>UI Heights Tuner</h1>
+  <p>Tune heights for visual consistency · Copy CSS to apply</p>
+</header>
+
+<main class="preview">
+
+  <!-- Side by side comparison -->
+  <div>
+    <div class="group-title">All controls — compare alignment</div>
+    <div class="compare-row" id="compare-row">
+      <div class="fake-segment-track">
+        <div class="fake-segment-tab active">Bg</div>
+        <div class="fake-segment-tab">Color</div>
+        <div class="fake-segment-tab">Motion</div>
+        <div class="fake-segment-tab">Shape</div>
+      </div>
+      <div class="fake-scrub"><span>Loop speed</span><span>0.80</span></div>
+      <div class="fake-btn">Export</div>
+      <div class="fake-btn-sm">Replace</div>
+      <div class="fake-color-trigger"><div class="fake-swatch"></div><span>#4A90D9</span></div>
+    </div>
+  </div>
+
+  <!-- Individual rows with px labels -->
+  <div>
+    <div class="group-title">Individual heights</div>
+    <div class="elements-grid">
+
+      <div class="el-row">
+        <div class="el-name">Segment track</div>
+        <div class="fake-segment-track">
+          <div class="fake-segment-tab active">Bg</div>
+          <div class="fake-segment-tab">Color</div>
+          <div class="fake-segment-tab">Motion</div>
+          <div class="fake-segment-tab">Shape</div>
+        </div>
+        <div class="ruler-label" id="lbl-segment">40px</div>
+      </div>
+
+      <div class="el-row">
+        <div class="el-name">Scrub field</div>
+        <div class="fake-scrub"><span>Brightness</span><span>1.20</span></div>
+        <div class="ruler-label" id="lbl-scrub">32px</div>
+      </div>
+
+      <div class="el-row">
+        <div class="el-name">Button (default)</div>
+        <div class="fake-btn">Export GIF</div>
+        <div class="ruler-label" id="lbl-btn">40px</div>
+      </div>
+
+      <div class="el-row">
+        <div class="el-name">Button (sm)</div>
+        <div class="fake-btn-sm">Replace image</div>
+        <div class="ruler-label" id="lbl-btn-sm">36px</div>
+      </div>
+
+      <div class="el-row">
+        <div class="el-name">Color trigger</div>
+        <div class="fake-color-trigger"><div class="fake-swatch"></div><span>#4A90D9</span></div>
+        <div class="ruler-label" id="lbl-color">36px</div>
+      </div>
+
+    </div>
+  </div>
+
+</main>
+
+<aside class="controls">
+
+  <div class="sync-row">
+    <input type="checkbox" id="sync-all">
+    <label for="sync-all">Move all together</label>
+  </div>
+
+  <div class="divider"></div>
+  <div class="section-title">Heights</div>
+
+  <div class="control-row">
+    <label>Segment track</label>
+    <input type="range" id="h-segment" min="28" max="56" step="2" value="40">
+    <span class="val" id="h-segment-val">40</span>
+    <span class="unit">px</span>
+  </div>
+
+  <div class="control-row">
+    <label>Scrub field</label>
+    <input type="range" id="h-scrub" min="24" max="56" step="2" value="32">
+    <span class="val" id="h-scrub-val">32</span>
+    <span class="unit">px</span>
+  </div>
+
+  <div class="control-row">
+    <label>Button (default)</label>
+    <input type="range" id="h-btn" min="28" max="56" step="2" value="40">
+    <span class="val" id="h-btn-val">40</span>
+    <span class="unit">px</span>
+  </div>
+
+  <div class="control-row">
+    <label>Button (sm)</label>
+    <input type="range" id="h-btn-sm" min="24" max="52" step="2" value="36">
+    <span class="val" id="h-btn-sm-val">36</span>
+    <span class="unit">px</span>
+  </div>
+
+  <div class="control-row">
+    <label>Color trigger</label>
+    <input type="range" id="h-color" min="24" max="52" step="2" value="36">
+    <span class="val" id="h-color-val">36</span>
+    <span class="unit">px</span>
+  </div>
+
+  <div class="output-section">
+    <div class="output-title">CSS + classes</div>
+    <div class="output-box" id="output"></div>
+    <button class="copy-btn" id="copy-btn">Copy</button>
+  </div>
+
+</aside>
+
+<script>
+const root = document.documentElement;
+const syncCheckbox = document.getElementById("sync-all");
+
+// Map of slider id → { prop, label element }
+const sliders = [
+  { id: "h-segment", prop: "--h-segment", lbl: "lbl-segment" },
+  { id: "h-scrub",   prop: "--h-scrub",   lbl: "lbl-scrub"   },
+  { id: "h-btn",     prop: "--h-btn",     lbl: "lbl-btn"     },
+  { id: "h-btn-sm",  prop: "--h-btn-sm",  lbl: "lbl-btn-sm"  },
+  { id: "h-color",   prop: "--h-color",   lbl: "lbl-color"   },
+];
+
+// Tailwind h-* class lookup (4px grid)
+function twClass(px) {
+  const map = { 24: "h-6", 26: "h-6.5", 28: "h-7", 30: "h-7.5", 32: "h-8", 34: "h-8.5",
+                36: "h-9", 38: "h-9.5", 40: "h-10", 42: "h-10.5", 44: "h-11", 46: "h-11.5",
+                48: "h-12", 52: "h-13", 56: "h-14" };
+  return map[px] ? `${map[px]} (${px}px)` : `${px}px`;
+}
+
+function updateOutput() {
+  const get = id => parseInt(document.getElementById(id).value);
+  const seg   = get("h-segment");
+  const scrub = get("h-scrub");
+  const btn   = get("h-btn");
+  const btnSm = get("h-btn-sm");
+  const color = get("h-color");
+
+  document.getElementById("output").textContent =
+`/* components.css */
+/* Segment track */
+height: ${seg}px;       /* ${twClass(seg)} */
+max-height: ${seg}px;
+
+/* Scrub field */
+height: ${scrub}px;     /* ${twClass(scrub)} */
+
+/* button.jsx — size variants */
+default: "... h-[${btn}px] ..."     /* was h-10 */
+sm:      "... h-[${btnSm}px] ..."   /* was h-9  */
+
+/* ColorPopoverField trigger */
+className="... h-[${color}px] ..."  /* was h-9  */
+
+/* BackgroundSection buttons */
+className="h-[${btnSm}px] ..."      /* was h-9  */`;
+}
+
+sliders.forEach(({ id, prop, lbl }) => {
+  const input = document.getElementById(id);
+  const valEl = document.getElementById(id + "-val");
+  const lblEl = document.getElementById(lbl);
+
+  input.addEventListener("input", () => {
+    const v = parseInt(input.value);
+
+    if (syncCheckbox.checked) {
+      // Move all sliders by the same delta
+      const delta = v - parseInt(input.dataset.prev ?? v);
+      input.dataset.prev = v;
+      sliders.forEach(s => {
+        const el = document.getElementById(s.id);
+        if (el === input) return;
+        const newVal = Math.max(parseInt(el.min), Math.min(parseInt(el.max),
+          parseInt(el.value) + delta));
+        el.value = newVal;
+        root.style.setProperty(s.prop, newVal + "px");
+        document.getElementById(s.id + "-val").textContent = newVal;
+        document.getElementById(s.lbl).textContent = newVal + "px";
+      });
+    }
+
+    root.style.setProperty(prop, v + "px");
+    valEl.textContent = v;
+    if (lblEl) lblEl.textContent = v + "px";
+    updateOutput();
+  });
+
+  input.addEventListener("pointerdown", () => {
+    input.dataset.prev = input.value;
+  });
+});
+
+updateOutput();
+</script>
+</body>
+</html>
