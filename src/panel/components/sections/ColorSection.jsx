@@ -1,4 +1,4 @@
-import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { usePanel } from "@/panel/PanelContext";
 import { FieldGroup } from "@/panel/components/fields/FieldGroup";
 import { ScrubField } from "@/panel/components/fields/ScrubField";
@@ -9,7 +9,24 @@ import { SETTING_HINTS } from "@/panel/lib/settingHints";
 import { PANEL_SETTING_ROW } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
 
-const SPRING = { type: "spring", stiffness: 500, damping: 38, mass: 0.8 };
+/* ── Beam-color morph (tuned in tools/color-morph-tuner.html) ──────────────
+   Width-driven reflow: each pill's flexGrow animates 0↔1, so CSS redistributes
+   sibling widths every frame and nothing overlaps. Duration scales with the
+   active-color count so perceived speed stays consistent (bigger size change
+   when few colors → longer; smaller change when many → shorter). */
+const LAYOUT_SPRING_DUR = 0.514; // seconds, at full scale
+const LAYOUT_SPRING_BOUNCE = 0.216;
+const DUR_MIN = 0.7;
+const EASE_OUT = [0.2, 0, 0, 1];
+const EASE_IN = [0.4, 0, 1, 1];
+
+function morphScale(count) {
+  const n = Math.max(1, Math.min(count, MAX_BEAM_COLORS));
+  const m = 1 / n;
+  const mMin = 1 / (MAX_BEAM_COLORS - 1);
+  const norm = Math.max(0, Math.min(1, (m - mMin) / (1 - mMin)));
+  return DUR_MIN + (1 - DUR_MIN) * norm;
+}
 
 export function ColorSection({ sectionId = "color" }) {
   const { params, notifyChange } = usePanel();
@@ -19,6 +36,21 @@ export function ColorSection({ sectionId = "color" }) {
     1,
     MAX_BEAM_COLORS
   );
+
+  const f = morphScale(count);
+  const grow = { type: "spring", duration: LAYOUT_SPRING_DUR * f, bounce: LAYOUT_SPRING_BOUNCE };
+  const enterTransition = {
+    flexGrow: grow,
+    opacity: { duration: 0.32 * f, ease: EASE_OUT },
+    scale: { duration: 0.32 * f, ease: EASE_OUT },
+    filter: { duration: 0.32 * f, ease: EASE_OUT },
+  };
+  const exitTransition = {
+    flexGrow: grow,
+    opacity: { duration: 0.2 * f, ease: EASE_IN },
+    scale: { duration: 0.2 * f, ease: EASE_IN },
+    filter: { duration: 0.2 * f, ease: EASE_IN },
+  };
 
   const setBeamColor = (index, hex) => {
     if (!params.beamColors) params.beamColors = [];
@@ -41,32 +73,30 @@ export function ColorSection({ sectionId = "color" }) {
           onChange={(v) => { params.beamColorCount = v; notifyChange(); }}
         />
         <div className={PANEL_SETTING_ROW}>
-          <LayoutGroup id={`beam-colors-${sectionId}`}>
-            <motion.div layout transition={SPRING} className="flex w-full gap-2">
-              <AnimatePresence initial={false} mode="popLayout">
-                {Array.from({ length: count }, (_, i) => (
-                  <motion.div
-                    key={i}
-                    layout
-                    className="min-w-0 flex-1"
-                    initial={{ opacity: 0, scale: 0.5, filter: "blur(4px)" }}
-                    animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-                    exit={{ opacity: 0, scale: 0.5, filter: "blur(4px)" }}
-                    transition={SPRING}
-                  >
-                    <ColorPopoverField
-                      pill
-                      color={
-                        normalizeHex(params.beamColors?.[i] ?? "#ffffff") ??
-                        "#ffffff"
-                      }
-                      onColorChange={(hex) => setBeamColor(i, hex)}
-                    />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </motion.div>
-          </LayoutGroup>
+          <div className="flex w-full gap-2">
+            <AnimatePresence initial={false}>
+              {Array.from({ length: count }, (_, i) => (
+                <motion.div
+                  key={i}
+                  className="min-w-0 overflow-hidden"
+                  style={{ flexBasis: 0, transformOrigin: "right center" }}
+                  initial={{ flexGrow: 0, opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
+                  animate={{ flexGrow: 1, opacity: 1, scale: 1, filter: "blur(0px)" }}
+                  exit={{ flexGrow: 0, opacity: 0, scale: 0.8, filter: "blur(6px)", transition: exitTransition }}
+                  transition={enterTransition}
+                >
+                  <ColorPopoverField
+                    pill
+                    color={
+                      normalizeHex(params.beamColors?.[i] ?? "#ffffff") ??
+                      "#ffffff"
+                    }
+                    onColorChange={(hex) => setBeamColor(i, hex)}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
         </div>
       </FieldGroup>
 
