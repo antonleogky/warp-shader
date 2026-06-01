@@ -218,6 +218,17 @@
     </div>
     <div class="meta">Spring settle: <b id="settleMs">–</b> ms</div>
 
+    <h2>Duration scaling <span style="text-transform:none;font-weight:500;color:var(--muted)">— by active colors</span></h2>
+    <div class="row2" style="margin-bottom:8px">
+      <label class="toggle"><input type="checkbox" id="durScale" checked /> scale duration with pill count</label>
+    </div>
+    <div class="field" id="durMinRow">
+      <div class="field-head"><label>Min factor (many colors)</label><span class="val" id="vDurMin">0.60</span></div>
+      <input type="range" id="durMin" min="0.3" max="1" step="0.01" value="0.6" />
+      <div class="meta">1 color→2 uses full duration; toward 6 colors it scales down to this factor.</div>
+    </div>
+    <div class="meta" id="durReadout" style="line-height:1.7">–</div>
+
     <h2>Enter <span style="text-transform:none;font-weight:500;color:var(--muted)">— pill appears</span></h2>
     <div class="field">
       <div class="field-head"><label>Grow from</label></div>
@@ -346,7 +357,32 @@ const cfg = {
   exitDur: 200, exitScale: 0.5, exitOpacity: 0, exitBlur: 4,
   exitBez: [0.4, 0, 1, 1],
   gap: 8,
+  durScale: true, durMin: 0.6,
 };
+
+// Duration multiplier for a transition, scaled by how big the per-pill size
+// change is. Fewer active pills → larger change → longer (multiplier → 1).
+// Many pills → smaller change → shorter (multiplier → durMin).
+// `nSmall` is the continuing-pill count (min of before/after).
+function durMultiplier(prevCount, newCount) {
+  if (!cfg.durScale) return 1;
+  const nSmall = Math.max(1, Math.min(prevCount, newCount));
+  const delta = Math.abs(newCount - prevCount) || 1;
+  // Relative per-pill width change ≈ delta / nSmall (bigger when fewer pills)
+  const m = delta / nSmall;
+  const mMax = delta / 1;          // at nSmall = 1 (biggest change)
+  const mMin = delta / (MAX - 1);  // at nSmall = MAX-1 (smallest change)
+  const norm = clamp((m - mMin) / (mMax - mMin || 1), 0, 1);
+  return lerp(cfg.durMin, 1, norm);
+}
+
+// Sample the spring progress buffer at a fractional ms index (for time-scaling)
+function sampleSpring(buf, idx) {
+  if (idx <= 0) return buf[0];
+  if (idx >= buf.length - 1) return 1;
+  const i = Math.floor(idx);
+  return lerp(buf[i], buf[i + 1], idx - i);
+}
 
 // Where the animating pill sits in the row, and the origin it grows from.
 function transformOrigin(dir) {
@@ -465,13 +501,20 @@ function buildTimeline(prevCount, newCount) {
   document.getElementById("settleMs").textContent = settle;
 
   const adding = newCount > prevCount;
-  const T = Math.max(settle, adding ? cfg.enterDelay + cfg.enterDur : cfg.exitDur, 1);
+  // Time-scale the whole morph so perceived speed stays consistent across counts.
+  const f = durMultiplier(prevCount, newCount);
+  const effSettle = settle * f;
+  const enterDelayMs = cfg.enterDelay * f;
+  const enterDurMs = cfg.enterDur * f;
+  const exitDurMs = cfg.exitDur * f;
+  const T = Math.max(effSettle, adding ? enterDelayMs + enterDurMs : exitDurMs, 1);
   const W = STAGE_W();
   const g = cfg.gap;
   const enterEase = cubicBezier(...cfg.enterBez);
   const exitEase = cubicBezier(...cfg.exitBez);
   const dir = adding ? cfg.enterDir : cfg.exitDir;
   const origin = transformOrigin(dir);
+  updateDurReadout(prevCount, newCount, f, { enterDurMs, exitDurMs, settleMs: effSettle });
 
   // Ordered slot list (left→right). The animating pill is inserted at
   // the position implied by the chosen direction.
@@ -502,11 +545,13 @@ function buildTimeline(prevCount, newCount) {
 
   const frames = [];
   for (let t = 0; t <= T; t++) {
-    const pl = t >= settle ? 1 : layoutP[t];          // spring 0→1 (overshoots)
+    // Spring + tweens are sampled at t/f so the curves stretch/compress to
+    // the scaled duration while keeping their shape.
+    const pl = sampleSpring(layoutP, t / f);          // spring 0→1 (overshoots)
     const plc = clamp(pl, 0, 1);
-    const te = clamp((t - cfg.enterDelay) / cfg.enterDur, 0, 1);
+    const te = clamp((t - enterDelayMs) / enterDurMs, 0, 1);
     const e = enterEase(te);
-    const tx = clamp(t / cfg.exitDur, 0, 1);
+    const tx = clamp(t / exitDurMs, 0, 1);
     const ex = exitEase(tx);
 
     // Weights drive the reflow (spring-timed); transforms are an overlay.
@@ -712,6 +757,31 @@ document.getElementById("exitDir").onchange = (e) => {
   cfg.exitDir = e.target.value; rebuildIfNeeded(); updateOutput();
 };
 
+// duration scaling
+bindSlider("durMin", "durMin", "vDurMin", v => v.toFixed(2));
+document.getElementById("durScale").onchange = (e) => {
+  cfg.durScale = e.target.checked;
+  document.getElementById("durMinRow").style.opacity = cfg.durScale ? "1" : "0.4";
+  rebuildIfNeeded(); updateOutput(); refreshDurTable();
+};
+
+// Show the resulting per-transition durations (table across counts)
+function refreshDurTable() {
+  const rows = [];
+  for (let n = 1; n < MAX; n++) {
+    const f = durMultiplier(n, n + 1);
+    rows.push(`${n}→${n + 1}: ×${f.toFixed(2)}`);
+  }
+  const el = document.getElementById("durReadout");
+  el.dataset.table = rows.join("  ·  ");
+  el.innerHTML = (el.dataset.live ? `<b>${el.dataset.live}</b><br>` : "") + el.dataset.table;
+}
+function updateDurReadout(prev, next, f, ms) {
+  const el = document.getElementById("durReadout");
+  el.dataset.live = `Now ${prev}→${next}: ×${f.toFixed(2)} · enter ${Math.round(ms.enterDurMs)}ms · exit ${Math.round(ms.exitDurMs)}ms · settle ${Math.round(ms.settleMs)}ms`;
+  refreshDurTable();
+}
+
 // bezier inputs
 function bindBezier(gridId, key, curveId) {
   const grid = document.getElementById(gridId);
@@ -785,24 +855,36 @@ document.getElementById("fpsSel").onchange = syncTransport;
    Output config
 ─────────────────────────────────────────────────────────── */
 function updateOutput() {
+  refreshDurTable();
   const b = a => `[${a.map(n => +(+n).toFixed(3)).join(", ")}]`;
   const ed = (cfg.enterDur / 1000).toFixed(3);
   const edl = (cfg.enterDelay / 1000).toFixed(3);
+  const xd = (cfg.exitDur / 1000).toFixed(3);
 
-  // Width-driven reflow: the `layout` prop animates each pill's box, so the
-  // entering pill opens space and the exiting one releases it — no overlap,
-  // no translate. Direction maps to transform-origin (the grow/shrink anchor).
+  // Derive a duration-based spring so the layout reflow can be time-scaled.
+  const settleBuf = springProgress(cfg.stiff, cfg.damp, cfg.mass);
+  const layoutDur = (settleBuf.length / 1000).toFixed(3);
+  const zeta = cfg.damp / (2 * Math.sqrt(cfg.stiff * cfg.mass));
+  const bounce = +clamp(1 - zeta, -0.5, 1).toFixed(3);
+
   const transLines = ["opacity", "scale", "filter"]
-    .map(p => `    ${(p + ":").padEnd(8)} { duration: ${ed}, delay: ${edl}, ease: ${b(cfg.enterBez)} },`)
+    .map(p => `    ${(p + ":").padEnd(8)} { duration: ${ed} * f, delay: ${edl} * f, ease: ${b(cfg.enterBez)} },`)
     .join("\n");
 
+  const scaleHelper = cfg.durScale
+? `// Perceived-speed scaling: fewer colors → bigger size change → longer.
+const DUR_MIN = ${cfg.durMin.toFixed(2)};
+function morphScale(count) {
+  const n = Math.max(1, Math.min(count, MAX_BEAM_COLORS));
+  const m = 1 / n, mMin = 1 / (MAX_BEAM_COLORS - 1);
+  const norm = Math.max(0, Math.min(1, (m - mMin) / (1 - mMin)));
+  return DUR_MIN + (1 - DUR_MIN) * norm;
+}
+const f = morphScale(count); // count = active beam-color count`
+: `const f = 1; // duration scaling disabled`;
+
   const txt =
-`const SPRING = {
-  type: "spring",
-  stiffness: ${cfg.stiff},
-  damping: ${cfg.damp},
-  mass: ${cfg.mass},
-};
+`${scaleHelper}
 
 <motion.div
   key={i}
@@ -813,16 +895,16 @@ function updateOutput() {
   animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
   exit={{ opacity: ${+cfg.exitOpacity.toFixed(2)}, scale: ${+cfg.exitScale.toFixed(2)}, filter: "blur(${+cfg.exitBlur.toFixed(1)}px)" }}
   transition={{
-    layout: SPRING,
+    layout: { type: "spring", duration: ${layoutDur} * f, bounce: ${bounce} },
 ${transLines}
   }}
   // exit timing (Framer applies these when the element leaves):
-  // exitTransition={{ duration: ${(cfg.exitDur / 1000).toFixed(3)}, ease: ${b(cfg.exitBez)} }}
+  // exitTransition={{ duration: ${xd} * f, ease: ${b(cfg.exitBez)} }}
 />
 
-/* Width-driven reflow (no overlap). The flex-1 box is animated by \`layout\`;
-   neighbors are pushed/pulled via the spring as it resizes.
-   enter grow-from: ${cfg.enterDir}  ·  exit shrink-toward: ${cfg.exitDir}  ·  gap: ${cfg.gap}px */`;
+/* Width-driven reflow (no overlap); flex-1 box animated by \`layout\`.
+   Duration-based spring (≈ stiffness ${cfg.stiff}, damping ${cfg.damp}, mass ${cfg.mass})
+   so it can be multiplied by f. enter grow-from: ${cfg.enterDir} · exit shrink-toward: ${cfg.exitDir} · gap: ${cfg.gap}px */`;
   document.getElementById("output").value = txt;
 }
 
