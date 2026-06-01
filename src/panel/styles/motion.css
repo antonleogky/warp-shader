@@ -119,7 +119,13 @@
     animation: none;
   }
 
-  #panel .segment-slide-indicator {
+  #panel .segment-slide-indicator,
+  #panel .segment-hover-indicator,
+  #panel .segment-art-pop {
     transition: none;
+  }
+
+  #panel .segment-art-card {
+    animation: none;
   }
 }

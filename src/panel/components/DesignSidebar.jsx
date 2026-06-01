@@ -6,6 +6,7 @@ import { ColorSection } from "@/panel/components/sections/ColorSection";
 import { ExportBar } from "@/panel/components/ExportBar";
 import { SegmentedControl } from "@/panel/components/SegmentedControl";
 import { SlidingSegmentList } from "@/panel/components/SlidingSegmentList";
+import { SECTION_ART } from "@/panel/components/SectionArt";
 import { Tabs, TabsContent, TabsTrigger } from "@/panel/components/ui/tabs";
 import { usePanel } from "@/panel/PanelContext";
 import { PRESET_OPTIONS, detectLookPreset } from "@/panel/lib/presets";
@@ -54,6 +55,7 @@ export function DesignSidebar() {
         <div className="border-b border-border px-5 py-3">
           <SlidingSegmentList
             activeValue={section}
+            art={SECTION_ART}
             className="grid w-full"
             style={{
               gridTemplateColumns: `repeat(${SECTIONS.length}, minmax(0, 1fr))`,
