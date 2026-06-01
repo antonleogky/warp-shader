@@ -12,14 +12,17 @@ import { PANEL_SETTING_ROW } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
 
 /* ── Beam-color morph — exact config from tools/color-morph-tuner.html.
-   `layout` animates the flex-1 box (duration-based spring); opacity/scale/blur
-   use the same transition for enter AND exit. Durations scale with the active-
-   color count (morphScale) so perceived speed stays consistent. */
+   mode="popLayout": a leaving pill is frozen at full size and shrinks in place
+   (scale + blur + fade) while the remaining pills grow into the freed space at
+   the SAME time via the `layout` spring. Uniform scale keeps the leaving pill's
+   shape. Durations scale with the active-color count (morphScale). */
 const LAYOUT_SPRING_DUR = 0.514;
 const LAYOUT_SPRING_BOUNCE = 0.216;
-const VIS_DUR = 0.32;
+const VIS_DUR = 0.32;       // enter opacity/scale/filter
+const VIS_EXIT_DUR = 0.20;  // exit opacity/scale/filter
 const DUR_MIN = 0.7;
 const EASE_OUT = [0.2, 0, 0, 1];
+const EASE_IN = [0.4, 0, 1, 1];
 
 function morphScale(count) {
   const n = Math.max(1, Math.min(count, MAX_BEAM_COLORS));
@@ -41,19 +44,29 @@ export function ColorSection({ sectionId = "color" }) {
   const f = morphScale(count);
   // Memoised so the panel's re-renders don't hand Framer new transition
   // objects mid-animation.
-  const transition = useMemo(
-    () => ({
-      layout: {
-        type: "spring",
-        duration: LAYOUT_SPRING_DUR * f,
-        bounce: LAYOUT_SPRING_BOUNCE,
+  const { transition, exitTransition } = useMemo(() => {
+    const layout = {
+      type: "spring",
+      duration: LAYOUT_SPRING_DUR * f,
+      bounce: LAYOUT_SPRING_BOUNCE,
+    };
+    const vis = (dur, ease) => ({ duration: dur * f, ease });
+    return {
+      transition: {
+        layout,
+        opacity: vis(VIS_DUR, EASE_OUT),
+        scale: vis(VIS_DUR, EASE_OUT),
+        filter: vis(VIS_DUR, EASE_OUT),
       },
-      opacity: { duration: VIS_DUR * f, delay: 0, ease: EASE_OUT },
-      scale: { duration: VIS_DUR * f, delay: 0, ease: EASE_OUT },
-      filter: { duration: VIS_DUR * f, delay: 0, ease: EASE_OUT },
-    }),
-    [f]
-  );
+      // Exit keeps its own (faster) easing; the layout spring still drives the
+      // simultaneous growth of the remaining pills.
+      exitTransition: {
+        opacity: vis(VIS_EXIT_DUR, EASE_IN),
+        scale: vis(VIS_EXIT_DUR, EASE_IN),
+        filter: vis(VIS_EXIT_DUR, EASE_IN),
+      },
+    };
+  }, [f]);
 
   const setBeamColor = (index, hex) => {
     if (!params.beamColors) params.beamColors = [];
@@ -77,7 +90,7 @@ export function ColorSection({ sectionId = "color" }) {
         />
         <div className={PANEL_SETTING_ROW}>
           <div className="flex w-full gap-2">
-            <AnimatePresence initial={false}>
+            <AnimatePresence initial={false} mode="popLayout">
               {Array.from({ length: count }, (_, i) => (
                 <motion.div
                   key={i}
@@ -86,7 +99,7 @@ export function ColorSection({ sectionId = "color" }) {
                   style={{ transformOrigin: "right center" }}
                   initial={{ opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
                   animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-                  exit={{ opacity: 0, scale: 0.8, filter: "blur(6px)" }}
+                  exit={{ opacity: 0, scale: 0.8, filter: "blur(6px)", transition: exitTransition }}
                   transition={transition}
                 >
                   <ColorPopoverField
