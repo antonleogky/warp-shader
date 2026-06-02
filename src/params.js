@@ -94,7 +94,25 @@ export const DEFAULT_PARAMS = {
   backgroundAlpha: 1,
   backgroundUseImage: false,
   backgroundImageDataUrl: "",
+
+  // Frame (artboard shape mask — baked into the render so it exports)
+  frameShape: "square",
+  frameSoftness: 0.0,
 };
+
+/**
+ * Artboard frame shapes. Index in this array is uploaded to `u_frameShape`
+ * (must match the switch in src/shaders/warp.frag). Shared by the GL upload
+ * (src/gl/uniforms.js) and the Frame panel section.
+ */
+export const FRAME_SHAPES = [
+  "square",
+  "circle",
+  "rounded",
+  "hexagon",
+  "star",
+  "triangle",
+];
 
 /**
  * One-time migration for params loaded from old JSON saves.

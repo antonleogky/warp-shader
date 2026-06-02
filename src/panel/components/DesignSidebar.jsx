@@ -3,6 +3,7 @@ import { BackgroundSection } from "@/panel/components/sections/BackgroundSection
 import { MotionSection } from "@/panel/components/sections/MotionSection";
 import { ShapeSection } from "@/panel/components/sections/ShapeSection";
 import { ColorSection } from "@/panel/components/sections/ColorSection";
+import { FrameSection } from "@/panel/components/sections/FrameSection";
 import { ExportBar } from "@/panel/components/ExportBar";
 import { SlidingSegmentList } from "@/panel/components/SlidingSegmentList";
 import { SECTION_ART } from "@/panel/components/SectionArt";
@@ -14,6 +15,7 @@ const SECTIONS = [
   { id: "color", label: "Color", Panel: ColorSection },
   { id: "motion", label: "Motion", Panel: MotionSection },
   { id: "shape", label: "Shape", Panel: ShapeSection },
+  { id: "frame", label: "Frame", Panel: FrameSection },
 ];
 
 export function DesignSidebar() {

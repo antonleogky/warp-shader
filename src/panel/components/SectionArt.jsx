@@ -48,6 +48,14 @@ const SVG = {
     </svg>
   ),
 
+  // Frame — a rounded artboard with a circular crop
+  frame: (
+    <svg viewBox="0 0 40 40" fill="none" aria-hidden>
+      <rect x="7" y="7" width="26" height="26" rx="6" fill="#111" fillOpacity="0.08" stroke="#111" strokeOpacity="0.18" />
+      <circle cx="20" cy="20" r="9" fill="#5b8cff" fillOpacity="0.9" />
+    </svg>
+  ),
+
   // Shape — radial burst of beams (the warp itself)
   shape: (
     <svg viewBox="0 0 40 40" fill="none" aria-hidden stroke="#111" strokeOpacity="0.7">
@@ -71,6 +79,6 @@ const SVG = {
 };
 
 /** Ordered to match the SECTIONS array in DesignSidebar. */
-export const SECTION_ART = [SVG.background, SVG.color, SVG.motion, SVG.shape];
+export const SECTION_ART = [SVG.background, SVG.color, SVG.motion, SVG.shape, SVG.frame];
 
 export { SVG as SECTION_ART_MAP };

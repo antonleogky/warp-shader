@@ -34,6 +34,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { MAX_BEAM_COLORS, hexToRgb } from "@/panel/lib/color.js";
+import { FRAME_SHAPES } from "@/params.js";
 
 const UNIFORM_NAMES = [
   "u_resolution",
@@ -59,6 +60,8 @@ const UNIFORM_NAMES = [
   "u_bloomStrength",
   "u_exposure",
   "u_vignette",
+  "u_frameShape",
+  "u_frameSoftness",
 ];
 
 /**
@@ -167,6 +170,10 @@ export function uploadUniforms(
   gl.uniform1f(uniforms.u_bloomStrength, params.bloomStrength);
   gl.uniform1f(uniforms.u_exposure, params.exposure);
   gl.uniform1f(uniforms.u_vignette, params.vignette);
+
+  const frameIdx = Math.max(0, FRAME_SHAPES.indexOf(params.frameShape ?? "square"));
+  gl.uniform1i(uniforms.u_frameShape, frameIdx);
+  gl.uniform1f(uniforms.u_frameSoftness, params.frameSoftness ?? 0);
 }
 
 /**
