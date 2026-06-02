@@ -22,7 +22,7 @@ export function ExportBar() {
   };
 
   return (
-    <div className="space-y-3 border-b border-border bg-muted/30 px-5 py-4">
+    <div className="space-y-3 border-t border-border bg-muted/30 px-5 py-4">
       <div className="flex items-baseline justify-between gap-2">
         <p className="type-overline">Export</p>
         <p className="type-mono-muted">

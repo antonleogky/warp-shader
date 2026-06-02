@@ -54,6 +54,9 @@
 
 /** @type {WarpParams} */
 export const DEFAULT_PARAMS = {
+  // Active shader (see src/shaders/registry.js)
+  shader: "warp",
+
   // Motion
   speed: 0.35,
   repeatPeriod: 0.28,
@@ -94,7 +97,34 @@ export const DEFAULT_PARAMS = {
   backgroundAlpha: 1,
   backgroundUseImage: false,
   backgroundImageDataUrl: "",
+
+  // Frame (artboard shape mask — baked into the render so it exports)
+  frameShape: "square",
+  frameSoftness: 0.0,
+
+  // ── Plasma shader ──────────────────────────────────────────────────────────
+  plasmaScale: 3.2,        // field frequency
+  plasmaSpeed: 0.5,        // animation speed (loops/sec)
+  plasmaWarp: 0.6,         // domain-warp amount
+  plasmaBrightness: 1.0,
+  plasmaColorA: "#2a0a55",
+  plasmaColorB: "#ff5c7a",
+  plasmaColorC: "#5ce1ff",
 };
+
+/**
+ * Artboard frame shapes. Index in this array is uploaded to `u_frameShape`
+ * (must match the switch in src/shaders/warp.frag). Shared by the GL upload
+ * (src/gl/uniforms.js) and the Frame panel section.
+ */
+export const FRAME_SHAPES = [
+  "square",
+  "circle",
+  "rounded",
+  "hexagon",
+  "star",
+  "triangle",
+];
 
 /**
  * One-time migration for params loaded from old JSON saves.

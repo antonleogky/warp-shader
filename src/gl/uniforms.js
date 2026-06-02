@@ -34,8 +34,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { MAX_BEAM_COLORS, hexToRgb } from "@/panel/lib/color.js";
+import { FRAME_SHAPES } from "@/params.js";
 
-const UNIFORM_NAMES = [
+export const UNIFORM_NAMES = [
   "u_resolution",
   "u_time",
   "u_seed",
@@ -59,6 +60,8 @@ const UNIFORM_NAMES = [
   "u_bloomStrength",
   "u_exposure",
   "u_vignette",
+  "u_frameShape",
+  "u_frameSoftness",
 ];
 
 /**
@@ -69,9 +72,9 @@ const UNIFORM_NAMES = [
  * @param {WebGLProgram} program
  * @returns {Record<string, WebGLUniformLocation | null>}
  */
-export function buildUniformRegistry(gl, program) {
+export function buildUniformRegistry(gl, program, names = UNIFORM_NAMES) {
   const uniforms = {};
-  for (const name of UNIFORM_NAMES) {
+  for (const name of names) {
     // u_beamColors is an array — query the first element so the registry holds
     // the base location; individual indices are queried per-frame in uploadBeamColors.
     const loc =
@@ -167,6 +170,10 @@ export function uploadUniforms(
   gl.uniform1f(uniforms.u_bloomStrength, params.bloomStrength);
   gl.uniform1f(uniforms.u_exposure, params.exposure);
   gl.uniform1f(uniforms.u_vignette, params.vignette);
+
+  const frameIdx = Math.max(0, FRAME_SHAPES.indexOf(params.frameShape ?? "square"));
+  gl.uniform1i(uniforms.u_frameShape, frameIdx);
+  gl.uniform1f(uniforms.u_frameSoftness, params.frameSoftness ?? 0);
 }
 
 /**

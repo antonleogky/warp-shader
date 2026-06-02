@@ -45,10 +45,65 @@ uniform vec4      u_backgroundColor;   // rgb = color, a = opacity
 uniform sampler2D u_backgroundImage;
 uniform float     u_useBackgroundImage; // 0.0 or 1.0
 
+// Frame (artboard shape mask) — see FRAME_SHAPES in src/params.js
+uniform int   u_frameShape;     // 0 square · 1 circle · 2 rounded · 3 hexagon · 4 star · 5 triangle
+uniform float u_frameSoftness;  // 0 = crisp edge … 1 = very soft
+
 out vec4 outColor;
 
 #define TAU 6.28318530718
 #define MAX_BEAM_COLORS 8
+
+// ── FRAME SDFs ──────────────────────────────────────────────────────────────
+// p is centered artboard space: x,y in [-0.5, 0.5]. Negative = inside.
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float sdHexagon(vec2 p, float r) {
+  const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
+  p = abs(p);
+  p -= 2.0 * min(dot(k.xy, p), 0.0) * k.xy;
+  p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+  return length(p) * sign(p.y);
+}
+float sdEquilateralTriangle(vec2 p, float r) {
+  const float k = 1.732050808;
+  p.x = abs(p.x) - r;
+  p.y = p.y + r / k;
+  if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+  p.x -= clamp(p.x, -2.0 * r, 0.0);
+  return -length(p) * sign(p.y);
+}
+float sdStar5(vec2 p, float r, float rf) {
+  const vec2 k1 = vec2(0.809016994, -0.587785252);
+  const vec2 k2 = vec2(-k1.x, k1.y);
+  p.x = abs(p.x);
+  p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+  p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+  p.x = abs(p.x);
+  p.y -= r;
+  vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+  float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+  return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+
+// Returns 1 inside the frame shape, 0 outside, soft edge between.
+float frameMaskValue(vec2 uv) {
+  if (u_frameShape == 0) return 1.0; // square = full artboard, no mask
+  float d;
+  if (u_frameShape == 1)      d = length(uv) - 0.5;                    // circle
+  else if (u_frameShape == 2) d = sdRoundBox(uv, vec2(0.5), 0.18);      // rounded
+  else if (u_frameShape == 3) d = sdHexagon(uv.yx, 0.5);               // hexagon
+  else if (u_frameShape == 4) d = sdStar5(vec2(uv.x, -uv.y) * 1.9, 0.95, 0.42); // star
+  else                        d = sdEquilateralTriangle(vec2(uv.x, -uv.y) * 1.7, 0.9); // triangle
+  float edge = mix(0.0015, 0.12, clamp(u_frameSoftness, 0.0, 1.0));
+  return smoothstep(edge, -edge, d);
+}
 
 // ── HELPERS ───────────────────────────────────────────────────────────────────
 
@@ -219,6 +274,12 @@ void main() {
 
   float streakAlpha = min(1.0, accum * 0.92 * voidMask);
   outA = max(outA, streakAlpha);
+
+  // ── FRAME SHAPE MASK ───────────────────────────────────────────────────────
+  // Clip the whole composition to the chosen artboard shape (transparent outside).
+  float frameMask = frameMaskValue(uv);
+  col  *= frameMask;
+  outA *= frameMask;
 
   outColor = vec4(col, clamp(outA, 0.0, 1.0));
 }

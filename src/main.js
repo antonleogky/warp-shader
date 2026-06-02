@@ -14,15 +14,11 @@
 import "./geist-fonts.js";
 import "./app.css";
 import vertSource from "./shaders/quad.vert?raw";
-import fragSource from "./shaders/warp.frag?raw";
 
 import { DEFAULT_PARAMS, migrateLegacyParams } from "./params.js";
+import { getShader } from "./shaders/registry.js";
 import { createProgram, showFatal } from "./gl/program.js";
-import {
-  buildUniformRegistry,
-  uploadUniforms,
-  prepareFramebuffer,
-} from "./gl/uniforms.js";
+import { buildUniformRegistry, prepareFramebuffer } from "./gl/uniforms.js";
 import {
   createBgTexture,
   uploadBackgroundImage,
@@ -64,15 +60,6 @@ const gl = canvas.getContext("webgl2", {
 });
 if (!gl) throw new Error("WebGL2 is required.");
 
-let program;
-try {
-  program = createProgram(gl, vertSource, fragSource);
-} catch (err) {
-  showFatal(String(err));
-  throw err;
-}
-gl.useProgram(program);
-
 // Full-screen quad — two triangles that together fill clip space [-1,1]².
 const quad = gl.createBuffer();
 gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -81,11 +68,43 @@ gl.bufferData(
   new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
   gl.STATIC_DRAW
 );
-const aPosition = gl.getAttribLocation(program, "a_position");
-gl.enableVertexAttribArray(aPosition);
-gl.vertexAttribPointer(aPosition, 2, gl.FLOAT, false, 0, 0);
 
-const uniforms = buildUniformRegistry(gl, program);
+// ── SHADER PROGRAMS ────────────────────────────────────────────────────────
+// One compiled program per registered shader, built lazily and cached. The
+// active one is chosen from params.shader on every frame.
+const programCache = new Map();
+let currentProgram = null;
+
+function getActiveShader() {
+  const def = getShader(params.shader);
+  let cached = programCache.get(def.id);
+  if (!cached) {
+    let prog;
+    try {
+      prog = createProgram(gl, vertSource, def.frag);
+    } catch (err) {
+      showFatal(String(err));
+      throw err;
+    }
+    cached = {
+      def,
+      program: prog,
+      uniforms: buildUniformRegistry(gl, prog, def.uniformNames),
+    };
+    programCache.set(def.id, cached);
+  }
+  return cached;
+}
+
+function useShaderProgram(program) {
+  if (program === currentProgram) return;
+  gl.useProgram(program);
+  const aPosition = gl.getAttribLocation(program, "a_position");
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.enableVertexAttribArray(aPosition);
+  gl.vertexAttribPointer(aPosition, 2, gl.FLOAT, false, 0, 0);
+  currentProgram = program;
+}
 
 // ── PARAMS ────────────────────────────────────────────────────────────────
 // params is a plain mutable object shared between the GL render loop and the
@@ -93,6 +112,9 @@ const uniforms = buildUniformRegistry(gl, program);
 // the render loop reads the current values on every frame via uploadUniforms.
 const params = { ...DEFAULT_PARAMS };
 migrateLegacyParams(params);
+
+// Build + validate the default shader program eagerly (surfaces GLSL errors).
+getActiveShader();
 
 // ── BACKGROUND TEXTURE ────────────────────────────────────────────────────
 const bgTexture = createBgTexture(gl);
@@ -121,17 +143,16 @@ resize();
 
 // ── RENDER LOOP ───────────────────────────────────────────────────────────
 function render(timestampMs) {
+  const { def, program, uniforms } = getActiveShader();
+  useShaderProgram(program);
   prepareFramebuffer(gl, params);
-  uploadUniforms(
-    gl,
-    uniforms,
-    program,
-    params,
+  def.upload(gl, uniforms, params, {
     canvas,
-    timestampMs * 0.001,
+    timeSec: timestampMs * 0.001,
+    program,
     bgTexture,
-    bgImageReady
-  );
+    bgImageReady,
+  });
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 

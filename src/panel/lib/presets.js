@@ -175,6 +175,10 @@ export const SECTION_RESET = {
     jitter: 0.35,
     seed: 1,
   },
+  frame: {
+    frameShape: "square",
+    frameSoftness: 0,
+  },
 };
 
 export const SECTION_META = {
@@ -193,6 +197,10 @@ export const SECTION_META = {
   shape: {
     title: "Shape",
     description: "Beam count, thickness, and static layout in frame.",
+  },
+  frame: {
+    title: "Frame",
+    description: "Crop the artboard to a shape — baked into the export.",
   },
 };
 
@@ -240,6 +248,9 @@ export function resetSectionParams(params, sectionId) {
 }
 
 export function getLoopDurationSec(params) {
-  const speed = Number(params.speed) || 0.35;
+  const speed =
+    params.shader === "plasma"
+      ? Number(params.plasmaSpeed) || 0.5
+      : Number(params.speed) || 0.35;
   return 1 / Math.max(speed, 0.05);
 }
