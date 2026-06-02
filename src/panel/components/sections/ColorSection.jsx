@@ -23,8 +23,7 @@ const LAYOUT_SPRING_DUR = 0.514;
 const LAYOUT_SPRING_BOUNCE = 0.216;
 const COLLAPSE_DUR = 0.34;   // exit space collapse (tween → settles cleanly at 0)
 const VIS_DUR = 0.32;        // enter scale/blur/opacity
-const VIS_EXIT_DUR = 0.20;   // exit scale/blur (tuned look)
-const FADE_EXIT_DUR = 0.12;  // exit opacity — fast, so it vanishes while wide
+const VIS_EXIT_DUR = 0.20;   // exit scale/blur/opacity (in sync → blur is seen)
 const DUR_MIN = 0.7;
 const EASE_OUT = [0.2, 0, 0, 1];
 const EASE_IN = [0.4, 0, 1, 1];
@@ -67,13 +66,13 @@ export function ColorSection({ sectionId = "color" }) {
         filter: t(VIS_DUR, EASE_OUT),
       },
       // Collapse with a plain tween (not a bouncy spring) so flexGrow lands
-      // exactly on 0 and the element unmounts cleanly. Opacity fades fast so
-      // the pill is gone before its slot is narrower than tall (no capsule).
-      // In-flow on both add and remove → pills can never overlap.
+      // exactly on 0 and the element unmounts cleanly. Opacity fades in sync
+      // with the blur so the pill visibly blurs out as it disappears.
+      // In-flow on both add and remove → solid pills can never overlap.
       exitTransition: {
         flexGrow: t(COLLAPSE_DUR, EASE_MOVE),
         marginLeft: t(COLLAPSE_DUR, EASE_MOVE),
-        opacity: t(FADE_EXIT_DUR, EASE_IN),
+        opacity: t(VIS_EXIT_DUR, EASE_IN),
         scale: t(VIS_EXIT_DUR, EASE_IN),
         filter: t(VIS_EXIT_DUR, EASE_IN),
       },
@@ -106,7 +105,7 @@ export function ColorSection({ sectionId = "color" }) {
               {Array.from({ length: count }, (_, i) => (
                 <motion.div
                   key={i}
-                  className="min-w-0 overflow-hidden"
+                  className="min-w-0"
                   style={{ flexBasis: 0, transformOrigin: "right center" }}
                   initial={{ flexGrow: 0, marginLeft: 0, opacity: 0.8, scale: 0.7, filter: "blur(10px)" }}
                   animate={{ flexGrow: 1, marginLeft: i === 0 ? 0 : 8, opacity: 1, scale: 1, filter: "blur(0px)" }}
