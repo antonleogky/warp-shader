@@ -36,7 +36,7 @@
 import { MAX_BEAM_COLORS, hexToRgb } from "@/panel/lib/color.js";
 import { FRAME_SHAPES } from "@/params.js";
 
-const UNIFORM_NAMES = [
+export const UNIFORM_NAMES = [
   "u_resolution",
   "u_time",
   "u_seed",
@@ -72,9 +72,9 @@ const UNIFORM_NAMES = [
  * @param {WebGLProgram} program
  * @returns {Record<string, WebGLUniformLocation | null>}
  */
-export function buildUniformRegistry(gl, program) {
+export function buildUniformRegistry(gl, program, names = UNIFORM_NAMES) {
   const uniforms = {};
-  for (const name of UNIFORM_NAMES) {
+  for (const name of names) {
     // u_beamColors is an array — query the first element so the registry holds
     // the base location; individual indices are queried per-frame in uploadBeamColors.
     const loc =

@@ -48,6 +48,20 @@ const SVG = {
     </svg>
   ),
 
+  // Plasma — soft blobby gradient
+  plasma: (
+    <svg viewBox="0 0 40 40" fill="none" aria-hidden>
+      <defs>
+        <radialGradient id="art-plasma" cx="0.4" cy="0.4" r="0.7">
+          <stop offset="0" stopColor="#5ce1ff" />
+          <stop offset="0.55" stopColor="#ff5c7a" />
+          <stop offset="1" stopColor="#2a0a55" />
+        </radialGradient>
+      </defs>
+      <circle cx="20" cy="20" r="13" fill="url(#art-plasma)" />
+    </svg>
+  ),
+
   // Frame — a rounded artboard with a circular crop
   frame: (
     <svg viewBox="0 0 40 40" fill="none" aria-hidden>

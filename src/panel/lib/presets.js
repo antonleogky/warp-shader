@@ -248,6 +248,9 @@ export function resetSectionParams(params, sectionId) {
 }
 
 export function getLoopDurationSec(params) {
-  const speed = Number(params.speed) || 0.35;
+  const speed =
+    params.shader === "plasma"
+      ? Number(params.plasmaSpeed) || 0.5
+      : Number(params.speed) || 0.35;
   return 1 / Math.max(speed, 0.05);
 }
