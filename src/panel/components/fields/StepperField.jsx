@@ -9,11 +9,6 @@ import { usePanel } from "@/panel/PanelContext";
 import { clamp } from "@/panel/lib/color";
 import { PANEL_SETTING_PY } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/panel/components/ui/tooltip";
 
 export function StepperField({
   label,
@@ -93,16 +88,5 @@ export function StepperField({
     </div>
   );
 
-  return (
-    <div className={PANEL_SETTING_PY}>
-      <Tooltip>
-        <TooltipTrigger asChild>{field}</TooltipTrigger>
-        {hint ? (
-          <TooltipContent side="left" className="max-w-[240px]">
-            {hint}
-          </TooltipContent>
-        ) : null}
-      </Tooltip>
-    </div>
-  );
+  return <div className={PANEL_SETTING_PY}>{field}</div>;
 }

@@ -11,11 +11,6 @@ import { usePanel } from "@/panel/PanelContext";
 import { clamp } from "@/panel/lib/color";
 import { PANEL_SETTING_PY } from "@/panel/lib/settingLayout";
 import { cn } from "@/panel/lib/utils";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/panel/components/ui/tooltip";
 
 function formatValue(value, step) {
   if (step >= 1) return String(Math.round(value));
@@ -109,37 +104,28 @@ export function ScrubField({ label, value, onChange, min, max, step = 0.01, hint
 
   return (
     <div className={cn(PANEL_SETTING_PY, className)}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div
-            ref={barRef}
-            role="slider"
-            aria-label={label}
-            aria-valuemin={min}
-            aria-valuemax={max}
-            aria-valuenow={local}
-            className="scrub-field"
-            style={{ "--fill-pct": `${fillPct}%` }}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onLostPointerCapture={onPointerUp}
-          >
-            <div
-              className={cn("scrub-field__inner", bounce.active && `scrub-bounce-${bounce.dir}`)}
-              onAnimationEnd={() => setBounce((b) => ({ ...b, active: false }))}
-            >
-              <span className="scrub-field__label">{label}</span>
-              <span className="scrub-field__value">{display}</span>
-            </div>
-          </div>
-        </TooltipTrigger>
-        {hint ? (
-          <TooltipContent side="left" className="max-w-[240px]">
-            {hint}
-          </TooltipContent>
-        ) : null}
-      </Tooltip>
+      <div
+        ref={barRef}
+        role="slider"
+        aria-label={label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={local}
+        className="scrub-field"
+        style={{ "--fill-pct": `${fillPct}%` }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onLostPointerCapture={onPointerUp}
+      >
+        <div
+          className={cn("scrub-field__inner", bounce.active && `scrub-bounce-${bounce.dir}`)}
+          onAnimationEnd={() => setBounce((b) => ({ ...b, active: false }))}
+        >
+          <span className="scrub-field__label">{label}</span>
+          <span className="scrub-field__value">{display}</span>
+        </div>
+      </div>
     </div>
   );
 }
